@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent, type MouseEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as api from "../../../lib/api";
 import { DAYS, SITE_PHOTOS, type Faq, type Review, type SiteContent, type SitePhoto } from "../../../lib/siteContent";
-import { DropZone, ErrorNote, Icon, Loading, useToast } from "../../components/ui";
+import { DropZone, ErrorNote, Icon, Loading, useConfirm, useToast } from "../../components/ui";
 import { useSignedUrls, useSiteContent } from "../../hooks";
 
 type TextKey = Exclude<keyof SiteContent, "hours" | "photos" | "reviews" | "faq">;
@@ -10,10 +10,10 @@ type TextKey = Exclude<keyof SiteContent, "hours" | "photos" | "reviews" | "faq"
 const TEXT_FIELDS: { key: TextKey; label: string; long?: boolean }[] = [
   { key: "heroTitle", label: "Top of the page: heading" },
   { key: "heroText", label: "Top of the page: text", long: true },
-  { key: "legacyTitle", label: "Building Dreams Together: heading" },
-  { key: "legacyText", label: "Building Dreams Together: text", long: true },
+  { key: "legacyTitle", label: "About us: heading" },
+  { key: "legacyText", label: "About us: text", long: true },
   { key: "welcomeText", label: "Welcome: text", long: true },
-  { key: "welcomeTagline", label: "Welcome: closing line (bold)" },
+  { key: "welcomeTagline", label: "Welcome: closing line (in italics)" },
 ];
 
 const sameText = (a: SiteContent, b: SiteContent) =>
@@ -26,6 +26,7 @@ export function Website() {
   const [draft, setDraft] = useState<SiteContent | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const toast = useToast();
+  const ask = useConfirm();
   useEffect(() => {
     if (saved.data && !draft) setDraft(saved.data);
   }, [saved.data, draft]);
@@ -224,7 +225,7 @@ export function Website() {
           {dirty && (
             <>
               <span className="unsaved">You have unsaved changes</span>
-              <button type="button" className="link-btn small" onClick={() => confirm("Undo everything you've changed since the last save?") && setDraft(saved.data)}>
+              <button type="button" className="link-btn small" onClick={async () => (await ask({ text: "Undo everything you've changed since the last save?", action: "Undo changes" })) && setDraft(saved.data)}>
                 Undo changes
               </button>
             </>
@@ -275,6 +276,7 @@ function ListControls({
   noun: string;
   onChange: (reorder: <T>(list: T[]) => T[]) => void;
 }) {
+  const ask = useConfirm();
   const swap = (a: number, b: number) =>
     onChange(<T,>(list: T[]) => list.map((x, i) => (i === a ? list[b] : i === b ? list[a] : x)));
   return (
@@ -288,7 +290,7 @@ function ListControls({
       <button
         type="button"
         className="link-btn small danger"
-        onClick={() => confirm(`Remove this ${noun}?`) && onChange(<T,>(list: T[]) => list.filter((_, i) => i !== index))}
+        onClick={async () => (await ask({ text: `Remove this ${noun}?`, action: "Remove", danger: true })) && onChange(<T,>(list: T[]) => list.filter((_, i) => i !== index))}
       >
         Remove
       </button>
@@ -302,6 +304,7 @@ function PhotoSlot({ slot }: { slot: SitePhoto }) {
   const saved = useSiteContent();
   const info = SITE_PHOTOS.find((p) => p.key === slot)!;
   const toast = useToast();
+  const ask = useConfirm();
   const current = saved.data?.photos[slot];
   const { data: urls } = useSignedUrls("project-files", current ? [current] : []);
 
@@ -344,7 +347,7 @@ function PhotoSlot({ slot }: { slot: SitePhoto }) {
           type="button"
           className="link-btn small"
           disabled={change.isPending}
-          onClick={() => confirm("Go back to the original photo?") && change.mutate(null)}
+          onClick={async () => (await ask({ text: "Go back to the original photo?", action: "Use the original" })) && change.mutate(null)}
         >
           Use the original photo
         </button>

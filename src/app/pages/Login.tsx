@@ -36,7 +36,7 @@ export function Login() {
     return (
       <div className="auth-page">
         <div className="card auth-card">
-          <img src="/images/logo.png" alt="First Choice Homes" className="auth-logo" />
+          <img src="/images/logo-clear.png" width={410} height={156} alt="First Choice Homes" className="auth-logo" />
           <h1>Client Portal</h1>
           <p className="muted">You're almost in. Press the button below to finish signing in.</p>
           <button className="btn primary block" disabled={busy} onClick={confirmLink}>
@@ -90,7 +90,7 @@ export function Login() {
     <div className="auth-page">
       <form className="card auth-card" onSubmit={submit}>
         <a href="/" title="Back to the website">
-          <img src="/images/logo.png" alt="First Choice Homes: back to the website" className="auth-logo" />
+          <img src="/images/logo-clear.png" width={410} height={156} alt="First Choice Homes: back to the website" className="auth-logo" />
         </a>
         <h1>Client Portal</h1>
         <p className="muted">

@@ -77,7 +77,7 @@ function Chooser({ onPick }: { onPick: (r: DemoRole) => void }) {
   return (
     <div className="auth-page">
       <div className="card auth-card demo-chooser">
-        <img src={`${import.meta.env.BASE_URL}images/logo.png`} alt="First Choice Homes" className="auth-logo" />
+        <img src={`${import.meta.env.BASE_URL}images/logo-clear.png`} width={410} height={156} alt="First Choice Homes" className="auth-logo" />
         <h1>Client Portal demo</h1>
         <p className="muted">
           A walk through the portal with made-up projects and clients. Pick a side to start a short guided tour; you can

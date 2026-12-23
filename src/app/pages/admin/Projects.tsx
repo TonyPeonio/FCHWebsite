@@ -11,7 +11,7 @@ import {
   type ProjectCategory,
   type ProjectStatus,
 } from "../../../lib/types";
-import { Empty, ErrorNote, Icon, Loading, Modal, ProjectDot, useToast } from "../../components/ui";
+import { Empty, ErrorNote, Icon, Loading, Modal, ProjectDot, useConfirm, useToast } from "../../components/ui";
 import { useAuth } from "../../auth";
 import { fmtDate, useCustomStatuses, usePeople, useProjects, useSelections } from "../../hooks";
 
@@ -284,6 +284,7 @@ export function Projects() {
 /** Owner-only: add statuses like "Estimate pending" under a stage, or remove ones no longer needed. */
 function StatusManager({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
+  const ask = useConfirm();
   const statuses = useCustomStatuses();
   const [name, setName] = useState("");
   const [stage, setStage] = useState<ProjectStatus>("planning");
@@ -342,7 +343,7 @@ function StatusManager({ onClose }: { onClose: () => void }) {
                     <button
                       className="link-btn small danger"
                       disabled={remove.isPending}
-                      onClick={() => confirm(`Remove "${c.name}"? Projects using it will show "${PROJECT_STAGE_LABEL[s]}".`) && remove.mutate(c)}
+                      onClick={async () => (await ask({ text: `Remove "${c.name}"? Projects using it will show "${PROJECT_STAGE_LABEL[s]}".`, action: "Remove", danger: true })) && remove.mutate(c)}
                     >
                       Remove
                     </button>

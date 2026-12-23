@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as api from "../../lib/api";
 import { useAuth } from "../auth";
 import { byId, fmtDate, isPast, relativeDay, useDocuments, useProjects, useSignedUrls } from "../hooks";
-import { DocList, Empty, ErrorNote, FilePicker, Icon, Loading, StatusBadge, UploadBar, UploadFailures, useToast } from "../components/ui";
+import { DocList, Empty, ErrorNote, FilePicker, Icon, Loading, StatusBadge, UploadBar, UploadFailures, useConfirm, useToast } from "../components/ui";
 
 export function SelectionDetail() {
   const { id = "" } = useParams();
@@ -26,6 +26,7 @@ export function SelectionDetail() {
   const [progress, setProgress] = useState<api.UploadProgress | null>(null);
   const [needChoice, setNeedChoice] = useState(false);
   const toast = useToast();
+  const ask = useConfirm();
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["selection", id] });
@@ -205,8 +206,8 @@ export function SelectionDetail() {
             <button
               className="btn"
               disabled={decide.isPending}
-              onClick={() => {
-                if (staffNote.trim() || confirm("Send it back without a note? The client won't know what to change.")) decide.mutate(false);
+              onClick={async () => {
+                if (staffNote.trim() || (await ask({ text: "Send it back without a note? The client won't know what to change.", action: "Send it back" }))) decide.mutate(false);
               }}
             >
               Ask for changes

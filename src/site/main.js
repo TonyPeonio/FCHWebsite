@@ -24,6 +24,7 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matc
     if (typeof value === "string") el.textContent = value;
   });
   document.querySelectorAll(".hours td").forEach((td, i) => (td.textContent = c.hours[i]));
+  showOpenNow();
   document.querySelectorAll("[data-edit-phone]").forEach((a) => {
     a.textContent = c.phone;
     a.href = telHref(c.phone);
@@ -44,7 +45,10 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matc
   // Each spot crops photos to its own shape, so any replacement fits.
   document.querySelectorAll("[data-photo]").forEach((img) => {
     const url = data.photoUrls?.[img.dataset.photo];
-    if (url) img.src = url;
+    if (!url) return;
+    img.src = url;
+    // The framing tuned for the photo the site came with doesn't suit a replacement.
+    img.classList.remove("is-original");
   });
   contact.email = c.email;
   contact.phone = c.phone;
@@ -53,13 +57,65 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matc
 // Footer year
 document.getElementById("year").textContent = new Date().getFullYear();
 
-// Bold today's row in the hours table (week starts Monday in the table)
+// The office's day and time (Pacific), whatever the visitor's own clock says.
+function officeNow() {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", weekday: "short", hour: "numeric", minute: "numeric", hourCycle: "h23" })
+      .formatToParts(new Date())
+      .map((p) => [p.type, p.value]),
+  );
+  // Rows in the hours table run Monday to Sunday.
+  return { row: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(parts.weekday), minutes: Number(parts.hour) * 60 + Number(parts.minute) };
+}
+
+// Bold today's row in the hours table
 (function highlightToday() {
-  const rows = document.querySelectorAll(".hours tr");
-  const row = rows[(new Date().getDay() + 6) % 7];
+  const row = document.querySelectorAll(".hours tr")[officeNow().row];
   if (!row) return;
   row.classList.add("today");
   row.querySelector("th").append(el("span", "sr-only", " (today)"));
+})();
+
+// "Open now" / "Closed now" beside the hours, when today's hours read like "09:00 am – 05:00 pm"
+// (or "Closed"). Anything else, such as "By appointment", shows no badge.
+function showOpenNow() {
+  const badge = document.querySelector(".open-now");
+  const { row, minutes } = officeNow();
+  const today = document.querySelectorAll(".hours td")[row]?.textContent.trim() ?? "";
+  const time = "(\\d{1,2})(?::(\\d{2}))?\\s*([ap])\\.?m\\.?";
+  const range = today.match(new RegExp(`^${time}\\s*(?:[–—-]|to)\\s*${time}$`, "i"));
+  const at = (h, m, half) => ((Number(h) % 12) + (half.toLowerCase() === "p" ? 12 : 0)) * 60 + Number(m ?? 0);
+  let open = null;
+  if (/^closed$/i.test(today)) open = false;
+  else if (range) open = minutes >= at(range[1], range[2], range[3]) && minutes < at(range[4], range[5], range[6]);
+  badge.hidden = open === null;
+  badge.textContent = open ? "Open now" : "Closed now";
+  badge.classList.toggle("shut", open === false);
+}
+showOpenNow();
+
+// The header: a shadow once the page has scrolled, and on phones a button that opens the menu.
+(function header() {
+  const header = document.querySelector(".site-header");
+  const nav = document.getElementById("site-nav");
+  const button = header.querySelector(".menu-btn");
+  const onScroll = () => header.classList.toggle("scrolled", window.scrollY > 8);
+  window.addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+
+  const setOpen = (open) => {
+    nav.classList.toggle("open", open);
+    button.setAttribute("aria-expanded", String(open));
+  };
+  button.addEventListener("click", () => setOpen(!nav.classList.contains("open")));
+  // Picking a link, pressing Esc, or tapping elsewhere closes it.
+  nav.addEventListener("click", (e) => e.target.closest("a") && setOpen(false));
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !nav.classList.contains("open")) return;
+    setOpen(false);
+    button.focus();
+  });
+  document.addEventListener("click", (e) => header.contains(e.target) || setOpen(false));
 })();
 
 // The section links: mark the one being read, and move keyboard focus with the jump so the next
@@ -115,7 +171,7 @@ const reveal = (function () {
       seen.observe(node);
     });
 })();
-reveal(document.querySelectorAll(".split, .review, .faq-list, .quote-form, .contact-info"));
+reveal(document.querySelectorAll(".split > *, .section-head, .review, .portal-card, .faq-list, .quote-form, .contact-info"));
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -124,21 +180,38 @@ function el(tag, className, text) {
   return node;
 }
 
+/** One of the line drawings defined at the top of index.html, e.g. icon("star"). */
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  use.setAttribute("href", `#i-${name}`);
+  svg.append(use);
+  return svg;
+}
+
 function renderReviews(reviews) {
   const section = document.querySelector(".reviews");
   section.hidden = reviews.length === 0;
-  document.querySelector("[data-nav='reviews']").hidden = reviews.length === 0;
+  document.querySelectorAll("[data-nav='reviews']").forEach((a) => (a.hidden = reviews.length === 0));
   section.querySelector(".review-grid").replaceChildren(
     ...reviews.map((r) => {
-      const card = el("article", "review");
-      const avatar = el("div", "avatar", r.name.charAt(0).toUpperCase());
-      avatar.setAttribute("aria-hidden", "true");
-      const stars = el("div", "stars", "★".repeat(r.stars));
+      const card = el("figure", "review");
+      const stars = el("div", "stars");
       stars.setAttribute("role", "img");
       stars.setAttribute("aria-label", `${r.stars} out of 5 stars`);
-      card.append(avatar, stars);
+      stars.append(...Array.from({ length: r.stars }, () => icon("star")));
+      card.append(stars);
       if (r.title) card.append(el("h3", "", r.title));
-      card.append(el("p", "", `“${r.text}”`), el("footer", "", r.date ? `${r.name} · ${r.date}` : r.name));
+      const quote = el("blockquote");
+      quote.append(el("p", "", r.text));
+      const who = el("figcaption");
+      const avatar = el("span", "avatar", r.name.charAt(0).toUpperCase());
+      avatar.setAttribute("aria-hidden", "true");
+      who.append(avatar, el("span", "review-name", r.name));
+      if (r.date) who.append(el("span", "review-date", r.date));
+      card.append(quote, who);
       return card;
     }),
   );
@@ -211,7 +284,7 @@ const openLightbox = (function lightbox() {
   };
 })();
 
-// Our Work: pick a type of build, then a project (City-Month-Year), then see its photos.
+// Our Work: pick a type of build, then a project (its city and when it was finished), then see its photos.
 // Everything comes from the portal via the public-gallery function; the section stays hidden
 // until there's something to show.
 (async function ourWork() {
@@ -243,11 +316,19 @@ const openLightbox = (function lightbox() {
   const mark = (container, active) =>
     container.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === active)));
 
+  // Projects arrive labelled "Kalama-January-2025": the city, then the month and year it was finished.
+  const named = (project) => {
+    const [, city, month, year] = project.label.match(/^(.*)-([A-Za-z]+)-(\d{4})$/) ?? [];
+    return city ? { city, when: `${month} ${year}`, full: `${city}, ${month} ${year}` } : { city: project.label, when: "", full: project.label };
+  };
+
   async function showProject(project, btn, scroll = true) {
     showing = project.id;
     mark(projectsEl, btn);
+    const name = named(project).full;
     title.hidden = false;
-    title.textContent = project.label;
+    title.textContent = name;
+    grid.classList.remove("lead");
     grid.replaceChildren();
     if (!photoCache.has(project.id)) {
       status.textContent = "Loading photos…";
@@ -266,12 +347,15 @@ const openLightbox = (function lightbox() {
     if (showing !== project.id) return;
     const photos = photoCache.get(project.id);
     status.textContent = photos.length === 1 ? "1 photo. Select it to see it larger." : `${photos.length} photos. Select one to see it larger.`;
+    // With five or more, the first photo is shown large (so it gets the full-size picture).
+    const lead = photos.length >= 5;
+    grid.classList.toggle("lead", lead);
     grid.replaceChildren(
       ...photos.map((photo, i) => {
         const b = button("", () => openLightbox(photos, i));
         const img = document.createElement("img");
-        img.src = photo.thumb;
-        img.alt = photo.caption || `${project.label}, photo ${i + 1}`;
+        img.src = lead && i === 0 ? photo.full : photo.thumb;
+        img.alt = photo.caption || `${name}, photo ${i + 1}`;
         img.loading = "lazy";
         img.decoding = "async";
         b.append(img);
@@ -290,12 +374,16 @@ const openLightbox = (function lightbox() {
       img.alt = "";
       img.loading = "lazy";
       img.decoding = "async";
-      const label = document.createElement("span");
-      label.textContent = project.label;
+      const { city, when } = named(project);
+      const label = el("span", "work-project-text");
+      label.append(el("strong", "", city));
+      if (when) label.append(el("span", "", `Completed ${when}`));
       b.append(img, label);
       return b;
     });
     projectsEl.replaceChildren(...buttons);
+    // With one project there's nothing to choose between: its photos are already showing.
+    projectsEl.hidden = buttons.length < 2;
     // Open the newest project straight away, so there are photos to look at without another click.
     showProject(category.projects[0], buttons[0], false);
   }
@@ -310,7 +398,7 @@ const openLightbox = (function lightbox() {
   // With one type of build there's nothing to choose between.
   typesEl.hidden = categories.length < 2;
   section.hidden = false;
-  document.querySelector("[data-nav='our-work']").hidden = false;
+  document.querySelectorAll("[data-nav='our-work']").forEach((a) => (a.hidden = false));
   showType(categories[0], typesEl.firstElementChild);
 })();
 

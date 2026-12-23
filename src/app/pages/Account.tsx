@@ -3,12 +3,13 @@ import { useMutation } from "@tanstack/react-query";
 import * as api from "../../lib/api";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../auth";
-import { ErrorNote, useToast } from "../components/ui";
+import { ErrorNote, useConfirm, useToast } from "../components/ui";
 
 export function CalendarFeed({ compact }: { compact?: boolean }) {
   const { profile, refresh, isStaff } = useAuth();
   const [copied, setCopied] = useState(false);
   const toast = useToast();
+  const ask = useConfirm();
   const rotate = useMutation({
     mutationFn: api.rotateFeedToken,
     onSuccess: () => {
@@ -62,7 +63,7 @@ export function CalendarFeed({ compact }: { compact?: boolean }) {
         </ul>
       </details>
       {!compact && (
-        <button className="link-btn small" onClick={() => confirm("Make a new link? The old one will stop working.") && rotate.mutate()}>
+        <button className="link-btn small" onClick={async () => (await ask({ text: "Make a new link? The old one will stop working.", action: "Make a new link" })) && rotate.mutate()}>
           Reset link
         </button>
       )}

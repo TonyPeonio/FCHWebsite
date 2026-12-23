@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../auth";
 import { useQuotes, useSelections } from "../hooks";
-import { Icon, ToastProvider } from "./basics";
+import { ConfirmProvider, Icon, ToastProvider } from "./basics";
 
 const clientNav = [
   { to: "/", label: "Overview", end: true },
@@ -78,13 +78,14 @@ export function Layout({ children }: { children: ReactNode }) {
 
   return (
     <ToastProvider>
+      <ConfirmProvider>
       <div className="shell">
         <a href="#main" className="skip-link" onClick={(e) => (e.preventDefault(), main.current?.focus())}>
           Skip to content
         </a>
         <header className={`topbar${nav.length > 5 ? " many" : ""}`}>
           <a href={import.meta.env.BASE_URL} className="brand" title="Back to the website">
-            <img src={`${import.meta.env.BASE_URL}images/logo.png`} alt="First Choice Homes: back to the website" />
+            <img src={`${import.meta.env.BASE_URL}images/logo-clear.png`} width={410} height={156} alt="First Choice Homes: back to the website" />
           </a>
           <button className="menu-btn" aria-expanded={open} aria-controls="portal-nav" onClick={() => setOpen(!open)}>
             <Icon name={open ? "close" : "menu"} size={22} />
@@ -113,6 +114,7 @@ export function Layout({ children }: { children: ReactNode }) {
           {children}
         </main>
       </div>
+      </ConfirmProvider>
     </ToastProvider>
   );
 }

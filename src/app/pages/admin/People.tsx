@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as api from "../../../lib/api";
 import type { PersonRow } from "../../../lib/types";
 import { useAuth } from "../../auth";
-import { ErrorNote, Loading, TypeToConfirm, useToast } from "../../components/ui";
+import { ErrorNote, Loading, TypeToConfirm, useConfirm, useToast } from "../../components/ui";
 import { byId, usePeople, useProjects } from "../../hooks";
 
 const ROLE_LABEL = { owner: "Owner", staff: "Staff", client: "Client" };
@@ -22,6 +22,7 @@ export function People() {
   const [result, setResult] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<PersonRow | null>(null);
   const toast = useToast();
+  const ask = useConfirm();
 
   const invite = useMutation({
     mutationFn: () => api.inviteUser({ email, fullName: name, role, projectId: projectId || undefined }),
@@ -83,10 +84,10 @@ export function People() {
                     <select
                       aria-label={`Role for ${u.full_name || u.email}`}
                       value={u.role}
-                      onChange={(e) => {
+                      onChange={async (e) => {
                         const role = e.target.value as keyof typeof ROLE_LABEL;
                         const warning = role === "owner" ? " Owners can see and change everything, including deleting projects and people." : "";
-                        if (confirm(`Change ${u.full_name || u.email} to ${ROLE_LABEL[role]}?${warning}`)) changeRole.mutate({ id: u.id, role });
+                        if (await ask({ text: `Change ${u.full_name || u.email} to ${ROLE_LABEL[role]}?${warning}`, action: "Change role" })) changeRole.mutate({ id: u.id, role });
                       }}
                     >
                       <option value="client">Client</option>

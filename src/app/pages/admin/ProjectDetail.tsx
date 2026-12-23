@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from "reac
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as api from "../../../lib/api";
 import { CATEGORY_LABEL, DOC_KIND_LABEL, projectStatusLabel, type Doc, type DocumentKind, type Project } from "../../../lib/types";
-import { DocList, Empty, ErrorNote, FilePicker, Icon, Loading, Modal, plural, ProjectDot, StatusBadge, Tabs, TypeToConfirm, UploadBar, UploadFailures, useToast } from "../../components/ui";
+import { DocList, Empty, ErrorNote, FilePicker, Icon, Loading, Modal, plural, ProjectDot, StatusBadge, Tabs, TypeToConfirm, UploadBar, UploadFailures, useConfirm, useToast } from "../../components/ui";
 import { useAuth } from "../../auth";
 import { byId, fmtDate, fmtEventWhen, isPast, upcoming, useCustomStatuses, useDocuments, useEvents, usePeople, useProjects, useSelections } from "../../hooks";
 import { draftFrom, EventEditor } from "./MasterCalendar";
@@ -525,6 +525,7 @@ function FilesTab({ project }: { project: Project }) {
 
 function ClientsTab({ projectId }: { projectId: string }) {
   const qc = useQueryClient();
+  const ask = useConfirm();
   const people = usePeople();
   // Arriving from "Start a project from this inquiry" fills in who to invite.
   const from = useLocation().state as { inviteName?: string; inviteEmail?: string } | null;
@@ -561,7 +562,7 @@ function ClientsTab({ projectId }: { projectId: string }) {
                 {m.full_name || m.email} <small className="muted">{m.email}</small>
               </span>
               {isOwner && (
-                <button className="link-btn small danger" onClick={() => confirm(`Remove ${m.email} from this project?`) && remove.mutate(m.id)}>
+                <button className="link-btn small danger" onClick={async () => (await ask({ text: `Remove ${m.email} from this project?`, action: "Remove", danger: true })) && remove.mutate(m.id)}>
                   Remove
                 </button>
               )}

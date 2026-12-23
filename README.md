@@ -151,19 +151,30 @@ already copied, so it's safe to run again; it never deletes anything from Supaba
   The matching text in `index.html` (marked `data-edit`) is the fallback and must match the defaults
   in `src/lib/siteContent.ts`.
 - **Other text:** edit `index.html`; each section has a comment.
+- **Look and feel:** colours, typefaces (Cormorant Garamond for headings, Mulish for everything
+  else) and spacing are set as variables at the top of `src/site/styles.css`; the portal uses the
+  same ones at the top of `src/app/app.css`, so change both together. The small line icons on the
+  website are defined once at the top of `index.html` (`<symbol id="i-…">`).
+- **Logo and icons** (`public/images/`): `logo-clear.png` is the logo on a see-through background,
+  used in the website header and the portal; `logo.png` is the original, still used in emails and
+  search-engine data; `favicon.svg`, `icon-192.png` and `apple-touch-icon.png` are the browser-tab
+  and home-screen icons.
 - **Our Work photos** come from the portal, not from files in this repo:
   1. Upload photos on the project's *Photos & files* tab (works from a phone).
   2. Give the project a build type and city, then press *Mark completed*.
   3. On the project's *Photos & files* tab, press *Show on website* on the photos to show (or
      *Select several* to add many at once; new uploads can be ticked *Also show on the website*).
-  The front page lists each build type that has such photos, then projects as `City-Month-Year` (e.g. `Kalama-January-2025`)
+  The front page lists each build type that has such photos, then its projects by city and
+  completion month (e.g. "Kalama, January 2025"), with the first photo shown large
   (served by the `public-gallery` function; changes appear within a minute).
 
 ## Accessibility
 Both the website and the portal are built to be usable by keyboard and screen reader: a "Skip to
 content" link, visible focus rings, labelled controls, announced status messages, text contrast of
 at least 4.5:1, and no motion for people who ask their device to reduce it. When adding to either,
-keep new text on the existing colour variables and give every control a label.
+keep new text on the existing colour variables and give every control a label. In the portal, ask
+"are you sure?" with `useConfirm()` (`src/app/components/basics.tsx`) rather than the browser's
+`confirm()`, so the question matches the rest of the page and returns focus when answered.
 
 ## Demo for prospective customers
 A sample copy of the website and portal with made-up projects, clients, and illustrated photos, at

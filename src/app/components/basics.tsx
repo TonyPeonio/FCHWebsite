@@ -133,6 +133,80 @@ export function TypeToConfirm({
   );
 }
 
+// ---------------------------------------------------------------- confirming
+/** What to ask before doing something: the question (and anything after it is shown as detail), the
+ *  word on the button that goes ahead, and whether going ahead deletes something. */
+type Ask = { text: string; action: string; danger?: boolean };
+const ConfirmContext = createContext<(ask: Ask) => Promise<boolean>>(async (ask) => window.confirm(ask.text));
+
+/** Shows the portal's own "are you sure?" dialog in place of the browser's. `useConfirm()` gives a
+ *  function that resolves to true when the person goes ahead and false when they cancel. */
+export function ConfirmProvider({ children }: { children: ReactNode }) {
+  const [asking, setAsking] = useState<(Ask & { resolve: (yes: boolean) => void }) | null>(null);
+  const ask = useCallback((a: Ask) => new Promise<boolean>((resolve) => setAsking({ ...a, resolve })), []);
+  const answer = (yes: boolean) => {
+    asking?.resolve(yes);
+    setAsking(null);
+  };
+  return (
+    <ConfirmContext.Provider value={ask}>
+      {children}
+      {asking && <ConfirmDialog ask={asking} onAnswer={answer} />}
+    </ConfirmContext.Provider>
+  );
+}
+
+export const useConfirm = () => useContext(ConfirmContext);
+
+function ConfirmDialog({ ask, onAnswer }: { ask: Ask; onAnswer: (yes: boolean) => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const detailId = useId();
+  // "Delete plan.pdf? This can't be undone." becomes a heading and a line of detail under it.
+  const cut = ask.text.indexOf("?") + 1;
+  const title = cut ? ask.text.slice(0, cut) : ask.text;
+  const detail = cut ? ask.text.slice(cut).trim() : "";
+  // Cancel takes focus first when going ahead deletes something, so Enter can't do it by accident.
+  const first = useRef<HTMLButtonElement>(null);
+  // Whatever was pressed to get here gets the keyboard focus back once the question is answered.
+  const opener = useRef<Element | null>(null);
+  useEffect(() => {
+    opener.current ??= document.activeElement;
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    first.current?.focus();
+    return () => {
+      if (opener.current instanceof HTMLElement && opener.current.isConnected) opener.current.focus();
+    };
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className="modal confirm"
+      role="alertdialog"
+      aria-labelledby={titleId}
+      aria-describedby={detail ? detailId : undefined}
+      onCancel={(e) => {
+        e.preventDefault();
+        onAnswer(false);
+      }}
+    >
+      <div className="modal-body">
+        <h2 id={titleId}>{title}</h2>
+        {detail && <p id={detailId}>{detail}</p>}
+        <div className="btn-row">
+          <button type="button" className={`btn ${ask.danger ? "danger" : "primary"}`} ref={ask.danger ? undefined : first} onClick={() => onAnswer(true)}>
+            {ask.action}
+          </button>
+          <button type="button" className="btn" ref={ask.danger ? first : undefined} onClick={() => onAnswer(false)}>
+            Cancel
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
 // ---------------------------------------------------------------- status & notices
 export function StatusBadge({ status }: { status: SelectionStatus }) {
   const { isStaff } = useAuth();

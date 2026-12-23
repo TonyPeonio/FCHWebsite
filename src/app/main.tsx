@@ -16,7 +16,7 @@ function NotReady() {
     <div className="auth-page">
       <div className="card auth-card">
         <a href="/">
-          <img src="/images/logo.png" alt="First Choice Homes" className="auth-logo" />
+          <img src="/images/logo-clear.png" width={410} height={156} alt="First Choice Homes" className="auth-logo" />
         </a>
         <h1>Client Portal</h1>
         <p className="muted">The client portal is almost ready. Please check back soon!</p>

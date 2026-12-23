@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import type { UploadFailure, UploadProgress } from "../../lib/api";
 import type { Doc } from "../../lib/types";
 import { fmtDate, formatBytes, useSignedUrls } from "../hooks";
-import { Icon, plural } from "./basics";
+import { Icon, plural, useConfirm } from "./basics";
 
 const isImage = (d: Doc) => d.mime_type?.startsWith("image/");
 
@@ -32,6 +32,7 @@ interface DocListProps {
 
 /** Photos render as a thumbnail grid (tap to view them full screen); everything else as a download list. */
 export function DocList({ docs, onDelete, onToggleVisible, onToggleWebsite, canDelete, onCaption, bulk }: DocListProps) {
+  const ask = useConfirm();
   const { data: urls = {} } = useSignedUrls(
     "project-files",
     docs.flatMap((d) => (d.thumb_path ? [d.storage_path, d.thumb_path] : [d.storage_path])),
@@ -69,7 +70,7 @@ export function DocList({ docs, onDelete, onToggleVisible, onToggleWebsite, canD
         </button>
       )}
       {mayDelete(d) && (
-        <button type="button" className="link-btn small danger" onClick={() => confirm(`Delete ${d.file_name}? This can't be undone.`) && onDelete!(d)}>
+        <button type="button" className="link-btn small danger" onClick={async () => (await ask({ text: `Delete ${d.file_name}? This can't be undone.`, action: "Delete", danger: true })) && onDelete!(d)}>
           Delete
         </button>
       )}
@@ -116,8 +117,8 @@ export function DocList({ docs, onDelete, onToggleVisible, onToggleWebsite, canD
                     type="button"
                     className="btn small danger"
                     disabled={!chosen.length || bulk.busy}
-                    onClick={() => {
-                      if (!confirm(`Delete ${plural(chosen.length, "photo")}? This can't be undone.`)) return;
+                    onClick={async () => {
+                      if (!(await ask({ text: `Delete ${plural(chosen.length, "photo")}? This can't be undone.`, action: "Delete", danger: true }))) return;
                       bulk.remove!(chosen);
                       setPicked(new Set());
                     }}

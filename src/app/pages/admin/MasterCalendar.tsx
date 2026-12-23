@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as api from "../../../lib/api";
 import type { CalEvent, CalendarProject } from "../../../lib/types";
 import { ScheduleCalendar } from "../../components/ScheduleCalendar";
-import { ErrorNote, Icon, Modal, ProjectDot, useToast } from "../../components/ui";
+import { ErrorNote, Icon, Modal, ProjectDot, useConfirm, useToast } from "../../components/ui";
 import { allDayDate, allDayIso, byId, fmtEventWhen, useCalendarProjects, useEvents } from "../../hooks";
 import { useAuth } from "../../auth";
 
@@ -62,6 +62,7 @@ export function EventEditor({ initial, projects, onClose }: { initial: Draft; pr
   const qc = useQueryClient();
   const [d, setD] = useState<Draft>(initial);
   const toast = useToast();
+  const ask = useConfirm();
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((prev) => ({ ...prev, [k]: v }));
   const done = () => {
     qc.invalidateQueries({ queryKey: ["events"] });
@@ -179,7 +180,7 @@ export function EventEditor({ initial, projects, onClose }: { initial: Draft; pr
             Cancel
           </button>
           {d.id && (
-            <button type="button" className="btn danger" disabled={remove.isPending} onClick={() => confirm("Delete this event?") && remove.mutate()}>
+            <button type="button" className="btn danger" disabled={remove.isPending} onClick={async () => (await ask({ text: "Delete this event?", action: "Delete", danger: true })) && remove.mutate()}>
               Delete
             </button>
           )}

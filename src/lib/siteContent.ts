@@ -45,8 +45,8 @@ export interface SiteContent {
 /** Each spot crops its photo to a fixed shape (see src/site/styles.css), described in `shape`.
  *  `original` is relative to the site root (import.meta.env.BASE_URL). */
 export const SITE_PHOTOS: { key: SitePhoto; label: string; original: string; shape: string }[] = [
-  { key: "hero", label: "Top of the page", original: "images/hero.jpg", shape: "Wide (16:10). Landscape photos work best." },
-  { key: "legacy", label: "Building Dreams Together", original: "images/building-dreams.jpg", shape: "Wide (16:9). Landscape photos work best." },
+  { key: "hero", label: "Top of the page", original: "images/hero.jpg", shape: "Wide; it fills the top of the page behind the heading. Landscape photos with the subject right of center work best." },
+  { key: "legacy", label: "About us", original: "images/building-dreams.jpg", shape: "Wide (16:10). Landscape photos work best." },
   { key: "welcome", label: "Welcome", original: "images/welcome.jpg", shape: "Tall (3:4). Portrait photos work best." },
 ];
 
