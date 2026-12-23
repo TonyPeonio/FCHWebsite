@@ -1,12 +1,18 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as api from "../../../lib/api";
 import type { PersonRow } from "../../../lib/types";
 import { useAuth } from "../../auth";
-import { ErrorNote, Loading, TypeToConfirm, useConfirm, useToast } from "../../components/ui";
+import { ErrorNote, Icon, LoadError, Loading, TypeToConfirm, useConfirm, useToast } from "../../components/ui";
 import { byId, usePeople, useProjects } from "../../hooks";
 
 const ROLE_LABEL = { owner: "Owner", staff: "Staff", client: "Client" };
+// Shown when changing someone's role, so it's clear what they will and won't be able to do.
+const ROLE_MEANS = {
+  owner: "Owners can see and change everything, including deleting projects and people.",
+  staff: "Staff see only the master calendar and can't change anything.",
+  client: "Clients see only the projects they're added to.",
+};
 
 export function People() {
   const { isOwner, session } = useAuth();
@@ -23,6 +29,12 @@ export function People() {
   const [deleting, setDeleting] = useState<PersonRow | null>(null);
   const toast = useToast();
   const ask = useConfirm();
+  // The invitation form is below the whole list; the button at the top jumps to it.
+  const inviteName = useRef<HTMLInputElement>(null);
+  const goToInvite = () => {
+    inviteName.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    inviteName.current?.focus({ preventScroll: true });
+  };
 
   const invite = useMutation({
     mutationFn: () => api.inviteUser({ email, fullName: name, role, projectId: projectId || undefined }),
@@ -51,12 +63,20 @@ export function People() {
 
   return (
     <div className="page">
-      <h1>People</h1>
+      <div className="title-row">
+        <h1>People</h1>
+        {isOwner && (
+          <button className="btn primary" onClick={goToInvite}>
+            <Icon name="plus" size={16} /> Invite someone
+          </button>
+        )}
+      </div>
       <p className="lead">
         Everyone who can sign in. <strong>Clients</strong> see only their own projects, <strong>staff</strong> see only the calendar, and <strong>owners</strong> see and change everything.
       </p>
-      {people.isLoading && <Loading rows={4} />}
-      <div className="table-wrap" hidden={people.isLoading}>
+      {/* An empty table would read as "nobody here", so it's only shown once the list has loaded. */}
+      {!people.data && (people.isError ? <LoadError what="the list of people" onRetry={() => people.refetch()} /> : <Loading rows={4} />)}
+      <div className="table-wrap" hidden={!people.data}>
         <table className="table stack">
           <thead>
             <tr>
@@ -86,8 +106,7 @@ export function People() {
                       value={u.role}
                       onChange={async (e) => {
                         const role = e.target.value as keyof typeof ROLE_LABEL;
-                        const warning = role === "owner" ? " Owners can see and change everything, including deleting projects and people." : "";
-                        if (await ask({ text: `Change ${u.full_name || u.email} to ${ROLE_LABEL[role]}?${warning}`, action: "Change role" })) changeRole.mutate({ id: u.id, role });
+                        if (await ask({ text: `Change ${u.full_name || u.email} to ${ROLE_LABEL[role]}? ${ROLE_MEANS[role]}`, action: "Change role" })) changeRole.mutate({ id: u.id, role });
                       }}
                     >
                       <option value="client">Client</option>
@@ -152,7 +171,7 @@ export function People() {
         <div className="grid-2 tight">
           <label>
             Name
-            <input value={name} autoComplete="off" onChange={(e) => setName(e.target.value)} />
+            <input ref={inviteName} value={name} autoComplete="off" onChange={(e) => setName(e.target.value)} />
           </label>
           <label>
             Email
@@ -188,6 +207,7 @@ export function People() {
           </p>
         )}
         <ErrorNote error={invite.error} />
+        <p className="muted small">Lost the email? They can open the portal's sign-in page and enter this email to get a new code.</p>
       </form>
       )}
     </div>

@@ -3,34 +3,43 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Custom Home Builders - Your Dream Home Awaits | First Choice Homes LLC</title>
-  <meta name="description" content="Custom home builders specializing in dream home construction and tailored home building services for your unique custom homes.">
+  <title>Custom Home Builder in Kalama, WA | First Choice Homes LLC</title>
+  <meta name="description" content="First Choice Homes LLC is a family-owned custom home builder in Kalama, Washington with over two decades of experience. Tell us about your project or call (360) 673-2926.">
   <link rel="canonical" href="https://firstchoicehomesllc.org/">
   <link rel="icon" type="image/svg+xml" href="images/favicon.svg">
   <link rel="icon" type="image/png" sizes="192x192" href="images/icon-192.png">
   <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
   <meta name="theme-color" content="#ffffff">
 
+  <!-- How the page looks when its link is shared in a text message or on social media. -->
   <meta property="og:type" content="website">
-  <meta property="og:title" content="First Choice Homes LLC - Custom Home Builders">
-  <meta property="og:description" content="Family owned custom home builder in Kalama, WA with over two decades of experience.">
-  <meta property="og:image" content="https://firstchoicehomesllc.org/images/hero.jpg">
+  <meta property="og:site_name" content="First Choice Homes LLC">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="First Choice Homes LLC | Custom Home Builder in Kalama, WA">
+  <meta property="og:description" content="Family-owned custom home builder in Kalama, WA with over two decades of experience.">
+  <meta property="og:image" content="https://firstchoicehomesllc.org/images/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A white farmhouse built by First Choice Homes">
   <meta property="og:url" content="https://firstchoicehomesllc.org/">
+  <meta name="twitter:card" content="summary_large_image">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Mulish:wght@400;600;700&display=swap" rel="stylesheet">
   <!-- Without scripts the phone menu can't open, so show its links all the time. -->
-  <noscript><style>.site-nav { display: flex !important; position: static !important; } .menu-btn { display: none !important; }</style></noscript>
+  <noscript><style>.menu-btn { display: none !important; } @media (max-width: 980px) { .header-inner { height: auto !important; flex-wrap: wrap; padding-block: 8px; } .site-nav { display: flex !important; position: static !important; flex-direction: row !important; flex-wrap: wrap; width: 100%; padding: 0 !important; border: 0 !important; box-shadow: none !important; } .site-nav a { border: 0 !important; padding: 10px 12px !important; } .site-nav .nav-login { display: none !important; } .login-link { display: inline-flex !important; } }</style></noscript>
 
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "HomeAndConstructionBusiness",
+    "@id": "https://firstchoicehomesllc.org/#business",
     "name": "First Choice Homes LLC",
+    "description": "Family-owned custom home builder in Kalama, Washington with over two decades of experience.",
     "url": "https://firstchoicehomesllc.org/",
     "logo": "https://firstchoicehomesllc.org/images/logo.png",
-    "image": "https://firstchoicehomesllc.org/images/hero.jpg",
+    "image": "https://firstchoicehomesllc.org/images/share.jpg",
     "email": "firstchoicehomesllc@yahoo.com",
     "telephone": "+1-360-673-2926",
     "address": {
@@ -38,9 +47,15 @@
       "streetAddress": "175 N First St Ste A",
       "addressLocality": "Kalama",
       "addressRegion": "WA",
+      "postalCode": "98625",
       "addressCountry": "US"
     },
-    "openingHours": "Mo-Fr 09:00-17:00"
+    "openingHoursSpecification": {
+      "@type": "OpeningHoursSpecification",
+      "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
+      "opens": "09:00",
+      "closes": "17:00"
+    }
   }
   </script>
 </head>
@@ -73,6 +88,12 @@
       <a href="/" class="logo-link">
         <img src="images/logo-clear.png" alt="First Choice Homes LLC, custom home builder" width="410" height="156">
       </a>
+      <!-- Sits before the links it opens so the Tab key goes from the button straight into them (it is drawn at the far right). -->
+      <button type="button" class="menu-btn" aria-expanded="false" aria-controls="site-nav">
+        <svg class="icon icon-open" aria-hidden="true"><use href="#i-menu"/></svg>
+        <svg class="icon icon-shut" aria-hidden="true"><use href="#i-close"/></svg>
+        <span class="sr-only">Menu</span>
+      </button>
       <nav class="site-nav" id="site-nav" aria-label="Sections of this page">
         <a href="#about">About</a>
         <a href="#our-work" data-nav="our-work" hidden>Our Work</a>
@@ -83,15 +104,10 @@
       </nav>
       <div class="header-actions">
         <a class="header-call" data-phone-link href="tel:+13606732926">
-          <svg class="icon"><use href="#i-phone"/></svg>
+          <svg class="icon" aria-hidden="true"><use href="#i-phone"/></svg>
           <span class="sr-only">Call us at </span><span class="header-call-text" data-phone-text>(360) 673-2926</span>
         </a>
         <a href="/app/" class="login-link">Client Login</a>
-        <button type="button" class="menu-btn" aria-expanded="false" aria-controls="site-nav">
-          <svg class="icon icon-open"><use href="#i-menu"/></svg>
-          <svg class="icon icon-shut"><use href="#i-close"/></svg>
-          <span class="sr-only">Menu</span>
-        </button>
       </div>
     </div>
   </header>
@@ -100,13 +116,13 @@
     <!-- Top of the page (the text, photos, contact details, and hours marked data-edit/data-photo/data-edit-*
          are editable in the portal: Website page; see src/lib/siteContent.ts) -->
     <section class="hero">
-      <img class="hero-img is-original" data-photo="hero" src="images/hero.jpg" alt="White farmhouse built by First Choice Homes" width="1600" height="1200" fetchpriority="high">
+      <img class="hero-img is-original" data-photo="hero" src="images/hero.jpg" srcset="images/hero-800.webp 800w, images/hero-1600.webp 1600w" sizes="100vw" alt="White farmhouse built by First Choice Homes" width="1600" height="1200" fetchpriority="high">
       <div class="container hero-content">
         <p class="eyebrow">Family-owned custom home builder</p>
         <h1 data-edit="heroTitle">Custom Home Builders: Cultivating Your Dream Home</h1>
         <p class="hero-lead" data-edit="heroText">Transforming your visions into beautiful custom homes with care through our expert home building services, ensuring your dream home construction becomes a reality.</p>
         <div class="hero-actions">
-          <a href="#contact" class="btn btn-primary">Start your project <svg class="icon"><use href="#i-arrow"/></svg></a>
+          <a href="#contact" class="btn btn-primary">Start your project <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
           <a href="#our-work" class="btn btn-quiet" data-nav="our-work" hidden>See our work</a>
           <a class="hero-call" data-phone-link href="tel:+13606732926">or call <span data-phone-text>(360) 673-2926</span></a>
         </div>
@@ -114,13 +130,13 @@
     </section>
 
     <!-- About us -->
-    <section class="about" id="about">
+    <section class="about" id="about" aria-labelledby="about-title">
       <div class="container split">
         <div class="split-text">
           <p class="eyebrow">About us</p>
-          <h2 data-edit="legacyTitle">Our Legacy</h2>
+          <h2 id="about-title" data-edit="legacyTitle">Our Legacy</h2>
           <p data-edit="legacyText">First Choice Homes LLC is a family owned and operated construction company with over two decades of experience in home building services. We focus on delivering small town quality in every custom home we build, ensuring your dream home construction vision becomes a reality.</p>
-          <a href="#contact" class="text-link">Tell us about your project <svg class="icon"><use href="#i-arrow"/></svg></a>
+          <a href="#contact" class="text-link">Tell us about your project <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
         </div>
         <div class="framed">
           <img data-photo="legacy" src="images/building-dreams.jpg" alt="House blueprints with rolled plans and a drafting compass" loading="lazy" decoding="async" width="474" height="267">
@@ -129,11 +145,11 @@
     </section>
 
     <!-- Our Work: completed projects the owner picked photos for in the portal (filled in by src/site/main.js) -->
-    <section class="work" id="our-work" hidden>
+    <section class="work" id="our-work" aria-labelledby="work-title" hidden>
       <div class="container">
         <div class="section-head">
           <p class="eyebrow">Our work</p>
-          <h2>Building Dreams: A Look at What We’ve Built</h2>
+          <h2 id="work-title">Building Dreams: A Look at What We’ve Built</h2>
         </div>
         <div class="work-types" role="group" aria-label="Type of build"></div>
         <div class="work-projects" role="group" aria-label="Projects"></div>
@@ -146,37 +162,37 @@
     </section>
 
     <!-- Welcome -->
-    <section class="welcome">
+    <section class="welcome" aria-labelledby="welcome-title">
       <div class="container split">
         <div class="portrait">
-          <img data-photo="welcome" src="images/welcome.jpg" alt="The owners of First Choice Homes" loading="lazy" decoding="async" width="1053" height="1404">
+          <img data-photo="welcome" src="images/welcome.jpg" srcset="images/welcome-540.webp 540w, images/welcome-1053.webp 1053w" sizes="(max-width: 700px) 340px, 400px" alt="The owners of First Choice Homes" loading="lazy" decoding="async" width="1053" height="1404">
         </div>
         <div class="split-text">
           <p class="eyebrow">From our family to yours</p>
-          <h2>Welcome</h2>
+          <h2 id="welcome-title">Welcome</h2>
           <p data-edit="welcomeText">We’re a family-owned custom home builder with 20+ years of experience. We craft homes that reflect your vision, lifestyle, and personality, treating every project with care, quality, and integrity.</p>
           <p class="tagline" data-edit="welcomeTagline">We build more than houses — we build homes you’ll love for a lifetime.</p>
-          <a href="#contact" class="btn btn-light">Get in touch <svg class="icon"><use href="#i-arrow"/></svg></a>
+          <a href="#contact" class="btn btn-light">Get in touch <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
         </div>
       </div>
     </section>
 
     <!-- Reviews (editable in the portal: Website page; src/site/main.js rebuilds them from the saved list) -->
-    <section class="reviews" id="reviews">
+    <section class="reviews" id="reviews" aria-labelledby="reviews-title">
       <div class="container">
         <div class="section-head">
           <p class="eyebrow">Reviews</p>
-          <h2>Building Dreams, One Home at a Time</h2>
+          <h2 id="reviews-title">Building Dreams, One Home at a Time</h2>
         </div>
         <div class="review-grid">
           <figure class="review">
-            <div class="stars" role="img" aria-label="5 out of 5 stars"><svg class="icon"><use href="#i-star"/></svg><svg class="icon"><use href="#i-star"/></svg><svg class="icon"><use href="#i-star"/></svg><svg class="icon"><use href="#i-star"/></svg><svg class="icon"><use href="#i-star"/></svg></div>
+            <div class="stars" role="img" aria-label="5 out of 5 stars"><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg></div>
             <h3>Home Renovation</h3>
             <blockquote><p>We had a full home renovation completed on a pretty tight timeline, and couldn’t be happier with how everything turned out! First Choice Homes worked with our budget without cutting corners, and their attention to detail shows in every room. Communication was clear and consistent throughout the entire process, which made what could have been stressful feel manageable.</p></blockquote>
             <figcaption><span class="avatar" aria-hidden="true">S</span><span class="review-name">Steve Schreiner</span><span class="review-date">2/12/2026</span></figcaption>
           </figure>
           <figure class="review">
-            <div class="stars" role="img" aria-label="5 out of 5 stars"><svg class="icon"><use href="#i-star"/></svg><svg class="icon"><use href="#i-star"/></svg><svg class="icon"><use href="#i-star"/></svg><svg class="icon"><use href="#i-star"/></svg><svg class="icon"><use href="#i-star"/></svg></div>
+            <div class="stars" role="img" aria-label="5 out of 5 stars"><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg></div>
             <h3>Pleasure</h3>
             <blockquote><p>It has been my pleasure to be a sub contractor for First Choice Homes LLC for over 17 years. Quality work, respect, friendships, craftsmanship, and family is how I would explain this company. Thanks Riley and Jessica for all your hard work!!!!</p></blockquote>
             <figcaption><span class="avatar" aria-hidden="true">M</span><span class="review-name">Matt Rich</span><span class="review-date">10/11/2024</span></figcaption>
@@ -193,23 +209,23 @@
             <p class="eyebrow">For our clients</p>
             <h2 id="portal-title">Follow your build from anywhere</h2>
             <p>Every client gets a private online portal, so you always know where your project stands.</p>
-            <a href="/app/" class="btn btn-light">Client Login <svg class="icon"><use href="#i-arrow"/></svg></a>
+            <a href="/app/" class="btn btn-light">Client Login <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
           </div>
           <ul class="portal-points">
-            <li><svg class="icon"><use href="#i-calendar"/></svg><div><strong>Your schedule</strong><span>Inspections, deliveries, and milestones, kept up to date.</span></div></li>
-            <li><svg class="icon"><use href="#i-choices"/></svg><div><strong>Your selections</strong><span>Choose tile, paint, and fixtures online, on your own time.</span></div></li>
-            <li><svg class="icon"><use href="#i-photo"/></svg><div><strong>Photos and documents</strong><span>Progress photos, plans, and permits in one place.</span></div></li>
+            <li><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg><div><strong>Your schedule</strong><span>Inspections, deliveries, and milestones, kept up to date.</span></div></li>
+            <li><svg class="icon" aria-hidden="true"><use href="#i-choices"/></svg><div><strong>Your selections</strong><span>Choose tile, paint, and fixtures online, on your own time.</span></div></li>
+            <li><svg class="icon" aria-hidden="true"><use href="#i-photo"/></svg><div><strong>Photos and documents</strong><span>Progress photos, plans, and permits in one place.</span></div></li>
           </ul>
         </div>
       </div>
     </section>
 
     <!-- FAQ (the questions in .faq-list are editable in the portal: Website page) -->
-    <section class="faq" id="faq">
+    <section class="faq" id="faq" aria-labelledby="faq-title">
       <div class="container faq-layout">
         <div class="section-head">
           <p class="eyebrow">FAQ</p>
-          <h2>Frequently Asked Questions</h2>
+          <h2 id="faq-title">Frequently Asked Questions</h2>
           <p>Please reach us at <a data-edit-email href="mailto:firstchoicehomesllc@yahoo.com">firstchoicehomesllc@yahoo.com</a> if you cannot find an answer to your question.</p>
         </div>
         <div class="faq-list">
@@ -230,11 +246,11 @@
     </section>
 
     <!-- Contact -->
-    <section class="contact" id="contact">
+    <section class="contact" id="contact" aria-labelledby="contact-title">
       <div class="container">
         <div class="section-head">
           <p class="eyebrow">Contact us</p>
-          <h2>Let’s Talk About Your Project</h2>
+          <h2 id="contact-title">Let’s Talk About Your Project</h2>
         </div>
         <div class="contact-grid">
           <form id="quote-form" class="quote-form" novalidate>
@@ -257,17 +273,17 @@
               <textarea name="message" rows="6" placeholder="Let us know the details of what you are looking for, including house plans and material preferences."></textarea>
             </label>
             <div class="attach">
-              <svg class="icon attach-icon"><use href="#i-upload"/></svg>
+              <svg class="icon attach-icon" aria-hidden="true"><use href="#i-upload"/></svg>
               <p class="drop-hint">Drag and drop house plans or photos here, or</p>
               <label class="attach-btn">Attach house plans or photos
                 <input type="file" name="files" multiple class="sr-only">
               </label>
               <p class="form-note">Up to 10 files, 50 MB each.</p>
-              <ul class="attach-list" aria-live="polite" aria-label="Attached files"></ul>
+              <ul class="attach-list" aria-label="Attached files"></ul>
             </div>
-            <input type="text" name="company" class="honeypot" tabindex="-1" autocomplete="off" aria-hidden="true">
+            <input type="text" name="fch_leave_blank" class="honeypot" tabindex="-1" autocomplete="off" aria-hidden="true">
             <div id="turnstile" class="turnstile"></div>
-            <button type="submit" class="btn btn-primary">Send inquiry <svg class="icon"><use href="#i-arrow"/></svg></button>
+            <button type="submit" class="btn btn-primary">Send inquiry <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
             <progress class="send-progress" max="100" value="0" aria-label="Sending your inquiry" hidden></progress>
             <p class="form-status" role="status" aria-live="polite"></p>
           </form>
@@ -278,30 +294,30 @@
 
             <ul class="contact-list">
               <li>
-                <svg class="icon"><use href="#i-pin"/></svg>
+                <svg class="icon" aria-hidden="true"><use href="#i-pin"/></svg>
                 <div>
                   <h4>First Choice Homes LLC</h4>
                   <a data-edit-address href="https://maps.google.com/?q=175+N+First+St+Ste+A,+Kalama,+WA" target="_blank" rel="noopener">175 N First St Ste A, Kalama, WA, USA</a>
                 </div>
               </li>
               <li>
-                <svg class="icon"><use href="#i-phone"/></svg>
+                <svg class="icon" aria-hidden="true"><use href="#i-phone"/></svg>
                 <div>
                   <h4>Phone</h4>
                   <a data-edit-phone href="tel:+13606732926">(360) 673-2926</a>
                 </div>
               </li>
               <li>
-                <svg class="icon"><use href="#i-mail"/></svg>
+                <svg class="icon" aria-hidden="true"><use href="#i-mail"/></svg>
                 <div>
                   <h4>Email</h4>
                   <a data-edit-email href="mailto:firstchoicehomesllc@yahoo.com">firstchoicehomesllc@yahoo.com</a>
                 </div>
               </li>
               <li>
-                <svg class="icon"><use href="#i-clock"/></svg>
+                <svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>
                 <div>
-                  <h4 id="hours-title">Hours <span class="open-now" hidden></span></h4>
+                  <h4><span id="hours-title">Hours</span> <span class="open-now" hidden></span></h4>
                   <table class="hours" aria-labelledby="hours-title">
                     <tr><th scope="row">Mon</th><td>09:00 am – 05:00 pm</td></tr>
                     <tr><th scope="row">Tue</th><td>09:00 am – 05:00 pm</td></tr>
@@ -331,32 +347,32 @@
         <a data-edit-email href="mailto:firstchoicehomesllc@yahoo.com">firstchoicehomesllc@yahoo.com</a>
         <a data-edit-address href="https://maps.google.com/?q=175+N+First+St+Ste+A,+Kalama,+WA" target="_blank" rel="noopener">175 N First St Ste A, Kalama, WA, USA</a>
       </p>
-      <p class="footer-links">
+      <nav class="footer-links" aria-label="Footer">
         <a href="#about">About</a>
         <a href="#our-work" data-nav="our-work" hidden>Our Work</a>
         <a href="#faq">FAQ</a>
         <a href="#contact">Contact</a>
         <a href="/app/" class="footer-login">Client Login</a>
-      </p>
+      </nav>
     </div>
     <div class="container footer-base">
       <p>Copyright © <span id="year">2026</span> First Choice Homes LLC. All rights reserved.</p>
       <p class="credit">
         Website designed &amp; built from the ground up by
-        <a href="https://www.linkedin.com/in/tony-peonio-3b819534a/" target="_blank" rel="noopener">Tony Peonio</a>
+        <a href="https://www.linkedin.com/in/tony-peonio-3b819534a/" target="_blank" rel="noopener">Tony Peonio<span class="sr-only"> (opens in a new tab)</span></a>
       </p>
     </div>
   </footer>
 
   <dialog class="lightbox" id="lightbox" aria-label="Project photos">
     <p class="lb-count" aria-live="polite"></p>
-    <button type="button" class="lb-close" aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
-    <button type="button" class="lb-prev" aria-label="Previous photo"><svg class="icon"><use href="#i-left"/></svg></button>
+    <button type="button" class="lb-close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    <button type="button" class="lb-prev" aria-label="Previous photo"><svg class="icon" aria-hidden="true"><use href="#i-left"/></svg></button>
     <figure>
-      <img alt="">
-      <figcaption></figcaption>
+      <img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="">
+      <figcaption aria-live="polite"></figcaption>
     </figure>
-    <button type="button" class="lb-next" aria-label="Next photo"><svg class="icon"><use href="#i-right"/></svg></button>
+    <button type="button" class="lb-next" aria-label="Next photo"><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
   </dialog>
 
   <script type="module" src="/src/site/main.js"></script>

@@ -82,6 +82,9 @@ main:focus-visible { outline: none; }
 .back-link { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 10px; font-size: .92rem; text-decoration: none; }
 .back-link:hover { text-decoration: underline; }
 .lead { color: var(--muted); max-width: 70ch; font-size: 1.02rem; }
+/* The owner's menu is long: on a short or sideways phone it scrolls rather than running off the screen. */
+.topbar nav.open { max-height: calc(100vh - 70px); max-height: calc(100dvh - 70px); overflow-y: auto; }
+.menu-btn .nav-count { margin-left: 2px; }
 
 /* The menu folds into a button when it no longer fits on one line: sooner for the owner, who has
    more pages than a client. */
@@ -139,7 +142,7 @@ main:focus-visible { outline: none; }
 .steps li.done .step-mark { background: var(--ok); border-color: var(--ok); color: #fff; }
 .steps li.current { color: var(--ink); font-weight: 700; }
 .steps li.current .step-mark { border-color: var(--charcoal); background: var(--charcoal); color: #fff; }
-.steps.paused li.current .step-mark { background: #b5830b; border-color: #b5830b; }
+.steps.paused li.current .step-mark { background: #8a6300; border-color: #8a6300; }
 
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-bottom: 20px; }
 .stat { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 18px 16px; color: var(--text); font-size: .94rem; text-decoration: none; box-shadow: var(--shadow); transition: border-color .15s, transform .15s, box-shadow .15s; }
@@ -171,7 +174,7 @@ input::placeholder, textarea::placeholder { color: #6b7079; }
 label.inline select, .title-row select, .card-head select { display: inline-block; width: auto; margin: 0; }
 input[type=color] { display: block; margin-top: 5px; width: 60px; height: 40px; padding: 2px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: #fff; cursor: pointer; }
 input:not([type=checkbox]):not([type=radio]):hover, select:hover, textarea:hover { border-color: var(--ink); }
-input:not([type=checkbox]):not([type=radio]):focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px rgba(31, 95, 168, .25); border-radius: var(--radius-sm); }
+input:not([type=checkbox]):not([type=radio]):focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; border-color: var(--focus); border-radius: var(--radius-sm); }
 input:disabled, select:disabled, textarea:disabled, textarea[readonly] { background: var(--soft); color: var(--muted); }
 fieldset { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px 14px; margin: 0 0 14px; min-width: 0; }
 legend { font-size: .9rem; font-weight: 600; color: var(--ink); padding: 0 4px; }
@@ -211,6 +214,10 @@ legend { font-size: .9rem; font-weight: 600; color: var(--ink); padding: 0 4px; 
 .notice.info { background: #eef3f8; color: #2c4a66; border-color: #cbd9e6; }
 .notice ul { margin: 6px 0 0; padding-left: 18px; }
 .notice .link-btn { color: inherit; font-weight: 700; }
+.load-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+/* A row whose link covers the whole row, so the whole line can be tapped. */
+.rows li:has(> .row-link), .rows li:has(> span > .row-link) { position: relative; }
+.row-link::after { content: ""; position: absolute; inset: 0; }
 
 .badge { display: inline-block; padding: 3px 10px; border-radius: 99px; font-size: .76rem; font-weight: 700; white-space: nowrap; background: #ebe8e1; color: var(--text); }
 .badge-requested { background: #e9eef4; color: #3a4d63; }
@@ -228,7 +235,7 @@ legend { font-size: .9rem; font-weight: 600; color: var(--ink); padding: 0 4px; 
 .chip.toggle.on { background: #fff; color: var(--ink); }
 .chip.toggle.on .dot { box-shadow: none; }
 .chip input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.chip-count { opacity: .75; font-weight: 400; }
+.chip-count { font-weight: 400; }
 
 .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line-strong); margin-bottom: 20px; overflow-x: auto; scrollbar-width: none; }
 .tabs::-webkit-scrollbar { display: none; }
@@ -262,6 +269,9 @@ legend { font-size: .9rem; font-weight: 600; color: var(--ink); padding: 0 4px; 
 
 /* Toasts */
 .toasts { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 60; display: flex; flex-direction: column; gap: 8px; width: min(440px, calc(100vw - 24px)); pointer-events: none; }
+/* As a popover it starts hidden and loses the browser's default box (border, padding, white fill, centring). */
+.toasts[popover] { inset: auto auto 20px 50%; margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: visible; }
+.toasts[popover]:not(:popover-open) { display: none; }
 .toast { display: flex; align-items: center; gap: 10px; padding: 10px 8px 10px 14px; border-radius: var(--radius-sm); background: #1f2a24; color: #fff; box-shadow: var(--shadow-lg); pointer-events: auto; animation: toast-in .2s ease-out; }
 .toast.error { background: #5e1611; }
 .toast span { flex: 1; }
@@ -302,7 +312,8 @@ legend { font-size: .9rem; font-weight: 600; color: var(--ink); padding: 0 4px; 
 
 /* Selections */
 .options { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin-bottom: 20px; }
-.option { position: relative; display: flex; flex-direction: column; gap: 4px; background: #fff; border: 2px solid var(--line); border-radius: var(--radius); padding: 12px; cursor: pointer; margin: 0; font-weight: 400; transition: border-color .15s, box-shadow .15s; }
+/* Size and colour are set here because an option the client can no longer change is a plain box, not a label. */
+.option { position: relative; display: flex; flex-direction: column; gap: 4px; font-size: .9rem; color: var(--ink); background: #fff; border: 2px solid var(--line); border-radius: var(--radius); padding: 12px; cursor: pointer; margin: 0; font-weight: 400; transition: border-color .15s, box-shadow .15s; }
 .option:hover { border-color: var(--line-strong); }
 .option.readonly { cursor: default; }
 .option.selected { border-color: var(--charcoal); box-shadow: 0 0 0 3px rgba(35, 39, 46, .14); }
@@ -326,12 +337,14 @@ legend { font-size: .9rem; font-weight: 600; color: var(--ink); padding: 0 4px; 
 .img-ph.no-preview { display: grid; place-content: center; justify-items: center; gap: 4px; color: var(--muted); }
 .photo-grid figcaption { display: flex; flex-direction: column; gap: 1px; font-size: .84rem; padding-top: 6px; overflow-wrap: anywhere; }
 .photo-grid .internal .photo-btn { outline: 2px dashed #8d8c88; outline-offset: -2px; }
-.photo-grid .picked .photo-btn { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* A chosen photo gets a dark frame, which can't be mistaken for the blue keyboard-focus ring. */
+.photo-grid .picked .photo-btn { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--charcoal); }
+.photo-grid .picked img { opacity: .82; }
 .web-badge, .staff-badge { position: absolute; left: 6px; display: inline-flex; align-items: center; gap: 4px; color: #fff; font-size: .7rem; font-weight: 700; padding: 2px 7px; border-radius: 4px; }
 .web-badge { top: 6px; background: rgba(28, 92, 122, .95); }
 .staff-badge { bottom: 6px; background: rgba(40, 40, 40, .85); }
 .pick-mark { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; background: rgba(0, 0, 0, .35); color: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .25); }
-.picked .pick-mark { background: var(--focus); }
+.picked .pick-mark { background: var(--charcoal); }
 .bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
 .bulk-bar.on { position: sticky; top: 68px; z-index: 5; padding: 10px 12px; background: #eef3f8; border: 1px solid #cbd9e6; border-radius: var(--radius-sm); }
 .bulk-actions { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
@@ -474,3 +487,19 @@ progress::-moz-progress-bar { background: var(--ok); }
 .auth-help { text-align: center; margin: 18px 0 0; }
 a.badge { text-decoration: none; }
 a.badge:hover { text-decoration: underline; }
+
+/* Fingers need bigger targets than a mouse pointer does. */
+@media (pointer: coarse) {
+  .btn.small, .chip, .section-nav a, .calendar-wrap .fc .fc-button { min-height: 44px; }
+  .link-btn.small, .back-link, .card-head > a, .section-nav a { display: inline-flex; align-items: center; min-height: 44px; }
+  .icon-btn { min-width: 44px; min-height: 44px; }
+  .toast .icon-btn { min-width: 40px; min-height: 40px; }
+  .doc-actions { gap: 0 18px; }
+  .file-remove { width: 36px; height: 36px; }
+  .swatch { width: 40px; height: 40px; }
+  .rows li { padding: 14px 0; }
+}
+
+/* The save bar stays at the bottom of the Website page; keep the field being edited clear of it. */
+html:has(.save-bar) { scroll-padding-bottom: 130px; }
+.load-failed { width: min(460px, 100% - 32px); }

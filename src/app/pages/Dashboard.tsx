@@ -1,8 +1,8 @@
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth";
 import { projectStatusLabel } from "../../lib/types";
-import { byId, fmtDate, fmtEventWhen, isPast, relativeDay, upcoming, useCustomStatuses, useDocuments, useEvents, useProjects, useSelections } from "../hooks";
-import { DocList, Empty, Icon, Loading, ProjectDot, StageSteps, StatusBadge } from "../components/ui";
+import { byId, fmtDate, fmtEventWhen, isPast, projectColor, relativeDay, upcoming, useCustomStatuses, useDocuments, useEvents, useProjects, useSelections } from "../hooks";
+import { DocList, Empty, Icon, LoadError, Loading, ProjectDot, StageSteps, StatusBadge } from "../components/ui";
 
 export function Dashboard() {
   const { profile } = useAuth();
@@ -36,13 +36,19 @@ export function Dashboard() {
     <div className="page">
       <h1>{greeting}</h1>
 
-      {projects.isLoading ? (
-        <div className="card">
-          <Loading rows={3} />
-        </div>
+      {/* Each part below shows what it has, or says plainly that it couldn't load: a dropped
+          connection should never look like "nothing here". */}
+      {!projects.data ? (
+        projects.isError ? (
+          <LoadError what="your project" onRetry={() => projects.refetch()} />
+        ) : (
+          <div className="card">
+            <Loading rows={3} />
+          </div>
+        )
       ) : (
         <div className="project-cards">
-          {projects.data?.map((p) => (
+          {projects.data.map((p) => (
             <section key={p.id} className="card project-card" style={{ borderTopColor: p.color }} aria-label={p.name}>
               <h2>{p.name}</h2>
               {p.address && <p className="muted">{p.address}</p>}
@@ -64,6 +70,12 @@ export function Dashboard() {
         </div>
       )}
 
+      {!selections.data && selections.isError && (
+        <section className="card attention">
+          <h2>Waiting on you</h2>
+          <LoadError what="your selections" onRetry={() => selections.refetch()} />
+        </section>
+      )}
       {open.length > 0 && (
         <section className="card attention">
           <h2>
@@ -73,11 +85,17 @@ export function Dashboard() {
           <ul className="rows">
             {open.map((s) => (
               <li key={s.id}>
-                <Link to={`/selections/${s.id}`}>
+                {/* row-link stretches the link over the whole row, so anywhere on it can be tapped. */}
+                <Link to={`/selections/${s.id}`} className="row-link">
                   <strong>{s.title}</strong>
                 </Link>
                 <span>
-                  {s.due_date && <small className={isPast(s.due_date) ? "overdue" : undefined}>Due {fmtDate(s.due_date)} </small>}
+                  {s.due_date &&
+                    (isPast(s.due_date) ? (
+                      <small className="overdue">Overdue · was due {fmtDate(s.due_date, { month: "short", day: "numeric" })} </small>
+                    ) : (
+                      <small>Due {fmtDate(s.due_date)} </small>
+                    ))}
                   <StatusBadge status={s.status} />
                 </span>
               </li>
@@ -92,8 +110,12 @@ export function Dashboard() {
             <h2>Coming up</h2>
             <Link to="/schedule">Full schedule →</Link>
           </div>
-          {events.isLoading ? (
-            <Loading />
+          {!events.data ? (
+            events.isError ? (
+              <LoadError what="your schedule" onRetry={() => events.refetch()} />
+            ) : (
+              <Loading />
+            )
           ) : next.length === 0 ? (
             <Empty icon="calendar">Nothing is scheduled yet. Inspections, deliveries, and milestones will show up here.</Empty>
           ) : (
@@ -101,7 +123,7 @@ export function Dashboard() {
               {next.map((e) => (
                 <li key={e.id}>
                   <span>
-                    <ProjectDot color={projectMap[e.event_projects[0]?.project_id]?.color ?? "#999"} /> {e.title}
+                    <ProjectDot color={projectColor(e, projectMap)} /> {e.title}
                   </span>
                   <small>{fmtEventWhen(e)}</small>
                 </li>
@@ -115,7 +137,17 @@ export function Dashboard() {
             <h2>Latest photos</h2>
             <Link to="/files">All photos & files →</Link>
           </div>
-          {docs.isLoading ? <Loading /> : photos.length ? <DocList docs={photos} /> : <Empty icon="photo">Progress photos will show up here as your build moves along.</Empty>}
+          {!docs.data ? (
+            docs.isError ? (
+              <LoadError what="your photos and files" onRetry={() => docs.refetch()} />
+            ) : (
+              <Loading />
+            )
+          ) : photos.length ? (
+            <DocList docs={photos} />
+          ) : (
+            <Empty icon="photo">Progress photos will show up here as your build moves along.</Empty>
+          )}
         </section>
       </div>
 

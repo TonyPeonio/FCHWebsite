@@ -159,6 +159,17 @@ already copied, so it's safe to run again; it never deletes anything from Supaba
   used in the website header and the portal; `logo.png` is the original, still used in emails and
   search-engine data; `favicon.svg`, `icon-192.png` and `apple-touch-icon.png` are the browser-tab
   and home-screen icons.
+- **The photos that come with the site** (`hero.jpg`, `welcome.jpg`) each have smaller WebP copies
+  beside them (`hero-800.webp`, `hero-1600.webp`, `welcome-540.webp`, `welcome-1053.webp`) that
+  phones and modern browsers load instead; the `srcset` on each `<img>` in `index.html` lists them.
+  Replace one of those photos in the repo and its copies need remaking at the same widths. Photos
+  the owner swaps in from the portal don't use these.
+- **Search engines and shared links:** the page title, description and the `og:` tags at the top of
+  `index.html` are what Google and link previews show; `share.jpg` (1200×630) is the preview
+  picture. `public/robots.txt` and `public/sitemap.xml` point search engines at the home page, and
+  `public/404.html` is the page GitHub Pages shows for an address that doesn't exist. The business
+  details in the `application/ld+json` block (address, phone, hours) are for search engines and
+  don't follow the portal's Website page, so update them by hand if those change.
 - **Our Work photos** come from the portal, not from files in this repo:
   1. Upload photos on the project's *Photos & files* tab (works from a phone).
   2. Give the project a build type and city, then press *Mark completed*.
@@ -175,6 +186,15 @@ at least 4.5:1, and no motion for people who ask their device to reduce it. When
 keep new text on the existing colour variables and give every control a label. In the portal, ask
 "are you sure?" with `useConfirm()` (`src/app/components/basics.tsx`) rather than the browser's
 `confirm()`, so the question matches the rest of the page and returns focus when answered.
+A few more habits the portal keeps, all in that same file:
+- When a list fails to load, show `<LoadError>` (with its *Try again* button) and keep the "nothing
+  here yet" message for a load that worked, so a dropped connection never looks like an empty list.
+- `Modal` starts the cursor in its first field, hands focus back to the button that opened it, and
+  asks before Esc or the X throws away something typed.
+- On touch screens small buttons and links grow to finger size (the `pointer: coarse` block at the
+  end of `src/app/app.css`); new small controls should use the existing button classes to get this.
+- The website's phone menu button sits before the links in `index.html` (and is drawn at the far
+  right by CSS) so the Tab key moves from the button straight into the menu.
 
 ## Demo for prospective customers
 A sample copy of the website and portal with made-up projects, clients, and illustrated photos, at

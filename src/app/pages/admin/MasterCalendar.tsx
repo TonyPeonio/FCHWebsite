@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as api from "../../../lib/api";
 import type { CalEvent, CalendarProject } from "../../../lib/types";
 import { ScheduleCalendar } from "../../components/ScheduleCalendar";
-import { ErrorNote, Icon, Modal, ProjectDot, useConfirm, useToast } from "../../components/ui";
+import { ErrorNote, Icon, LoadError, Loading, Modal, ProjectDot, useConfirm, useToast } from "../../components/ui";
 import { allDayDate, allDayIso, byId, fmtEventWhen, useCalendarProjects, useEvents } from "../../hooks";
 import { useAuth } from "../../auth";
 
@@ -29,16 +29,24 @@ interface Draft {
 
 function draftFrom(ev: CalEvent | null, date?: string, allDay = true, projectId?: string): Draft {
   if (ev) {
-    const startDate = allDayDate(ev.starts_at);
+    // An all-day event is stored as midnight UTC of its date, a timed one as an exact moment. Each
+    // has to be read its own way, or the date slips by a day in Pacific time: an all-day event
+    // read as a moment lands on the afternoon before, and a 6 PM event read by its UTC date lands
+    // on the day after.
+    const startDate = ev.all_day ? allDayDate(ev.starts_at) : toLocalInput(ev.starts_at).slice(0, 10);
+    const lastDate = ev.all_day
+      ? ev.ends_at ? addDays(allDayDate(ev.ends_at), -1) : startDate
+      : ev.ends_at ? toLocalInput(ev.ends_at).slice(0, 10) : startDate;
     return {
       id: ev.id,
       title: ev.title,
       notes: ev.notes ?? "",
       allDay: ev.all_day,
       startDate,
-      endDate: ev.all_day && ev.ends_at ? addDays(allDayDate(ev.ends_at), -1) : startDate,
-      start: toLocalInput(ev.starts_at),
-      end: ev.ends_at ? toLocalInput(ev.ends_at) : "",
+      endDate: lastDate > startDate ? lastDate : startDate,
+      // The other set of boxes is filled in by switchAllDay if "All day" is ticked or unticked.
+      start: ev.all_day ? `${startDate}T08:00` : toLocalInput(ev.starts_at),
+      end: !ev.all_day && ev.ends_at ? toLocalInput(ev.ends_at) : "",
       clientVisible: ev.client_visible,
       projectIds: ev.event_projects.map((t) => t.project_id),
     };
@@ -56,6 +64,23 @@ function draftFrom(ev: CalEvent | null, date?: string, allDay = true, projectId?
     clientVisible: true,
     projectIds: projectId ? [projectId] : [],
   };
+}
+
+/**
+ * Ticking or unticking "All day" keeps the event on the same day(s): the dates carry across, a
+ * timed event keeps its times, and an all-day one starts at 8 AM (ending 5 PM on its last day if
+ * it runs for several days).
+ */
+function switchAllDay(d: Draft, allDay: boolean): Draft {
+  if (allDay) {
+    const startDate = d.start.slice(0, 10) || d.startDate;
+    const lastDate = d.end.slice(0, 10);
+    return { ...d, allDay, startDate, endDate: lastDate > startDate ? lastDate : startDate };
+  }
+  const start = `${d.startDate}T${d.start.slice(11, 16) || "08:00"}`;
+  const end = d.endDate > d.startDate ? `${d.endDate}T${d.end.slice(11, 16) || "17:00"}` : d.end ? `${d.startDate}T${d.end.slice(11, 16)}` : "";
+  // An end that would now fall before the start is dropped; it's optional.
+  return { ...d, allDay, start, end: end > start ? end : "" };
 }
 
 export function EventEditor({ initial, projects, onClose }: { initial: Draft; projects: CalendarProject[]; onClose: () => void }) {
@@ -135,7 +160,7 @@ export function EventEditor({ initial, projects, onClose }: { initial: Draft; pr
         </fieldset>
 
         <label className="check">
-          <input type="checkbox" checked={d.allDay} onChange={(e) => set("allDay", e.target.checked)} /> All day
+          <input type="checkbox" checked={d.allDay} onChange={(e) => setD((prev) => switchAllDay(prev, e.target.checked))} /> All day
         </label>
         {d.allDay ? (
           <div className="grid-2 tight">
@@ -180,7 +205,7 @@ export function EventEditor({ initial, projects, onClose }: { initial: Draft; pr
             Cancel
           </button>
           {d.id && (
-            <button type="button" className="btn danger" disabled={remove.isPending} onClick={async () => (await ask({ text: "Delete this event?", action: "Delete", danger: true })) && remove.mutate()}>
+            <button type="button" className="btn danger" disabled={remove.isPending} onClick={async () => (await ask({ text: initial.title ? `Delete "${initial.title}"?` : "Delete this event?", action: "Delete", danger: true })) && remove.mutate()}>
               Delete
             </button>
           )}
@@ -202,15 +227,15 @@ export function MasterCalendar() {
   const [viewing, setViewing] = useState<CalEvent | null>(null);
   // Staff can view the calendar; only owners can change it.
   const { isOwner } = useAuth();
+  const toast = useToast();
 
   const move = useMutation({
-    mutationFn: ({ ev, start, end, allDay }: { ev: CalEvent; start: Date; end: Date | null; allDay: boolean }) =>
-      api.moveEvent(
-        ev.id,
-        allDay ? allDayIso(start.toLocaleDateString("en-CA")) : start.toISOString(),
-        end ? (allDay ? allDayIso(end.toLocaleDateString("en-CA")) : end.toISOString()) : null,
-        allDay,
-      ),
+    // `ev` is the event with its new times already filled in (see onMove below).
+    mutationFn: (ev: CalEvent) => api.moveEvent(ev.id, ev.starts_at, ev.ends_at, ev.all_day),
+    // Say where it went: a slip of the mouse is otherwise easy to miss.
+    onSuccess: (_, ev) => toast(`Moved "${ev.title}" to ${fmtEventWhen(ev)}.`),
+    onError: (err) => toast(err instanceof Error ? err.message : String(err), "error"),
+    // Reloading also puts the event back where it was if the move didn't save.
     onSettled: () => qc.invalidateQueries({ queryKey: ["events"] }),
   });
 
@@ -250,7 +275,7 @@ export function MasterCalendar() {
           </button>
         ))}
         <button className={`chip toggle ${hidden.has("none") ? "" : "on"}`} aria-pressed={!hidden.has("none")} onClick={() => toggle("none")}>
-          <ProjectDot color="#999" /> Company (no project)
+          <ProjectDot color="#6b7280" /> Company (no project)
         </button>
         <label className="check inline">
           <input type="checkbox" checked={showInternal} onChange={(e) => setShowInternal(e.target.checked)} /> Show staff-only events
@@ -262,16 +287,29 @@ export function MasterCalendar() {
         )}
       </div>
 
-      <ScheduleCalendar
-        events={visible}
-        projects={projectMap}
-        editable={isOwner}
-        showProjectNames
-        onEventClick={(ev) => (isOwner ? setEditing(draftFrom(ev)) : setViewing(ev))}
-        onDateClick={isOwner ? (date, allDay) => setEditing(draftFrom(null, date, allDay)) : undefined}
-        onMove={(ev, start, end, allDay) => move.mutate({ ev, start, end, allDay })}
-      />
-      <ErrorNote error={move.error} />
+      {/* An empty calendar says "nothing scheduled", so it's only shown once the events have loaded. */}
+      {events.data ? (
+        <ScheduleCalendar
+          events={visible}
+          projects={projectMap}
+          editable={isOwner}
+          showProjectNames
+          onEventClick={(ev) => (isOwner ? setEditing(draftFrom(ev)) : setViewing(ev))}
+          onDateClick={isOwner ? (date, allDay) => setEditing(draftFrom(null, date, allDay)) : undefined}
+          onMove={(ev, start, end, allDay) =>
+            move.mutate({
+              ...ev,
+              all_day: allDay,
+              starts_at: allDay ? allDayIso(start.toLocaleDateString("en-CA")) : start.toISOString(),
+              ends_at: end ? (allDay ? allDayIso(end.toLocaleDateString("en-CA")) : end.toISOString()) : null,
+            })
+          }
+        />
+      ) : events.isError ? (
+        <LoadError what="the calendar" onRetry={() => events.refetch()} />
+      ) : (
+        <Loading rows={8} label="Loading the calendar…" />
+      )}
 
       {editing && <EventEditor initial={editing} projects={projects.data ?? []} onClose={() => setEditing(null)} />}
       {viewing && (

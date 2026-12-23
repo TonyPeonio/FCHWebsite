@@ -46,7 +46,12 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matc
   document.querySelectorAll("[data-photo]").forEach((img) => {
     const url = data.photoUrls?.[img.dataset.photo];
     if (!url) return;
+    // The smaller copies listed in srcset are of the original photo only.
+    img.removeAttribute("srcset");
+    img.removeAttribute("sizes");
     img.src = url;
+    // The description written for the original photo would be wrong for this one.
+    img.alt = "";
     // The framing tuned for the photo the site came with doesn't suit a replacement.
     img.classList.remove("is-original");
   });
@@ -87,12 +92,19 @@ function showOpenNow() {
   const at = (h, m, half) => ((Number(h) % 12) + (half.toLowerCase() === "p" ? 12 : 0)) * 60 + Number(m ?? 0);
   let open = null;
   if (/^closed$/i.test(today)) open = false;
-  else if (range) open = minutes >= at(range[1], range[2], range[3]) && minutes < at(range[4], range[5], range[6]);
+  else if (range) {
+    const [from, to] = [at(range[1], range[2], range[3]), at(range[4], range[5], range[6])];
+    // Hours that run past midnight ("10 pm – 2 am") are too easy to get wrong, so they show no badge.
+    if (to > from) open = minutes >= from && minutes < to;
+  }
   badge.hidden = open === null;
   badge.textContent = open ? "Open now" : "Closed now";
   badge.classList.toggle("shut", open === false);
 }
 showOpenNow();
+// Keep it right when the page is left open past opening or closing time.
+setInterval(showOpenNow, 60_000);
+document.addEventListener("visibilitychange", () => document.hidden || showOpenNow());
 
 // The header: a shadow once the page has scrolled, and on phones a button that opens the menu.
 (function header() {
@@ -116,6 +128,8 @@ showOpenNow();
     button.focus();
   });
   document.addEventListener("click", (e) => header.contains(e.target) || setOpen(false));
+  // Tabbing on past the last link closes it too, so it isn't left covering the page.
+  header.addEventListener("focusout", (e) => e.relatedTarget && !header.contains(e.relatedTarget) && setOpen(false));
 })();
 
 // The section links: mark the one being read, and move keyboard focus with the jump so the next
@@ -362,7 +376,11 @@ const openLightbox = (function lightbox() {
         return b;
       }),
     );
-    if (scroll) title.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+    if (scroll) {
+      title.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+      // Keyboard focus follows, so Tab carries on into these photos.
+      title.focus({ preventScroll: true });
+    }
   }
 
   function showType(category, btn) {
@@ -418,7 +436,8 @@ const openLightbox = (function lightbox() {
 
   /** Shows a message under the form: "ok" (green), "error" (red), or plain while working. */
   function say(text, kind = "") {
-    status.textContent = text;
+    // Unchanged text is left alone so screen readers don't repeat it on every upload tick.
+    if (status.textContent !== text) status.textContent = text;
     status.className = `form-status ${kind}`.trim();
   }
   function checkEmail() {
@@ -450,6 +469,8 @@ const openLightbox = (function lightbox() {
     window.onTurnstileLoad = () => {
       widgetId = window.turnstile.render("#turnstile", {
         sitekey: spamCheckKey,
+        // The full-size check is 300px wide, more than the form has on a small phone.
+        size: form.clientWidth < 300 ? "compact" : "normal",
         callback: (token) => (turnstileToken = token),
         "expired-callback": () => (turnstileToken = ""),
       });
@@ -472,6 +493,9 @@ const openLightbox = (function lightbox() {
         rm.addEventListener("click", () => {
           files.splice(i, 1);
           renderFiles();
+          say(`${f.name} removed. ${files.length ? `${files.length} still attached.` : "Nothing attached now."}`);
+          // The button just pressed is gone; carry on from the next file, or from "Choose files".
+          (fileList.querySelectorAll("button")[Math.min(i, files.length - 1)] ?? fileInput).focus();
         });
         li.append(rm);
         return li;
@@ -559,11 +583,11 @@ const openLightbox = (function lightbox() {
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const data = new FormData(form);
-    if (data.get("company")) return; // honeypot
+    if (data.get("fch_leave_blank")) return; // honeypot: people never see this field, so only a bot fills it
     if (!checkEmail()) return emailInput.focus();
     const tooBig = files.find((f) => f.size > MAX_BYTES);
     if (tooBig) return say(`"${tooBig.name}" is larger than 50 MB. Remove it, or email it to us instead.`, "error");
-    if (spamCheckKey && !turnstileToken) return say("Please wait a moment for the spam check to finish, then try again.", "error");
+    if (spamCheckKey && !turnstileToken) return say(`Please wait a moment for the spam check to finish, then try again. If it never finishes, email us at ${contact.email} or call ${contact.phone}.`, "error");
 
     submitBtn.disabled = true;
     form.setAttribute("aria-busy", "true");

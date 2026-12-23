@@ -62,6 +62,20 @@ export function Layout({ children }: { children: ReactNode }) {
   // Staff (not owners) get only the master calendar.
   const nav = isOwner ? staffNav : isStaff ? staffNav.filter((n) => n.to === "/admin/calendar") : clientNav;
   const counts = useNavCounts(isOwner, isStaff);
+  const waiting = Object.values(counts).reduce((sum, n) => sum + n, 0);
+
+  // Esc closes the phone menu and hands focus back to its button.
+  const menuButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      menuButton.current?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
 
   // On each new page: name the browser tab, close the phone menu, and move keyboard and
   // screen-reader focus to the page so it's announced (not on first load, which would steal focus).
@@ -87,22 +101,35 @@ export function Layout({ children }: { children: ReactNode }) {
           <a href={import.meta.env.BASE_URL} className="brand" title="Back to the website">
             <img src={`${import.meta.env.BASE_URL}images/logo-clear.png`} width={410} height={156} alt="First Choice Homes: back to the website" />
           </a>
-          <button className="menu-btn" aria-expanded={open} aria-controls="portal-nav" onClick={() => setOpen(!open)}>
+          <button className="menu-btn" ref={menuButton} aria-expanded={open} aria-controls="portal-nav" onClick={() => setOpen(!open)}>
             <Icon name={open ? "close" : "menu"} size={22} />
             <span>Menu</span>
+            {/* On a phone the menu is closed, so the count of things waiting shows on its button too. */}
+            {waiting > 0 && !open && (
+              <>
+                <span className="nav-count" aria-hidden="true">
+                  {waiting}
+                </span>
+                <span className="sr-only">, {waiting} waiting</span>
+              </>
+            )}
           </button>
           <nav id="portal-nav" className={open ? "open" : ""} aria-label="Portal">
             {nav.map((n) => (
               <NavLink key={n.to} to={n.to} end={n.end}>
                 {n.label}
                 {counts[n.to] > 0 && (
-                  <span className="nav-count" aria-label={`${counts[n.to]} waiting`}>
-                    {counts[n.to]}
-                  </span>
+                  <>
+                    <span className="nav-count" aria-hidden="true">
+                      {counts[n.to]}
+                    </span>
+                    <span className="sr-only">, {counts[n.to]} waiting</span>
+                  </>
                 )}
               </NavLink>
             ))}
             <NavLink to="/account" className="nav-account" title="Your account">
+              <span className="sr-only">Your account: </span>
               {profile?.full_name || "Account"}
             </NavLink>
             <button className="link-btn" onClick={signOut}>

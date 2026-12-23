@@ -4,7 +4,7 @@ import { useAuth } from "./auth";
 import { Layout } from "./components/Layout";
 import { Login } from "./pages/Login";
 import { Dashboard } from "./pages/Dashboard";
-import { Loading } from "./components/ui";
+import { Loading, LoadError } from "./components/ui";
 
 // Split the calendar and staff pages into separate downloads so clients load less.
 const named = <K extends string>(load: () => Promise<Record<K, React.ComponentType>>, name: K) =>
@@ -24,7 +24,7 @@ const People = named(() => import("./pages/admin/People"), "People");
 const AllSelections = named(() => import("./pages/admin/AllSelections"), "AllSelections");
 
 export function App() {
-  const { loading, session, isStaff, isOwner } = useAuth();
+  const { loading, session, isStaff, isOwner, profile, profileFailed, refresh } = useAuth();
 
   if (loading) {
     return (
@@ -34,6 +34,16 @@ export function App() {
     );
   }
   if (!session) return <Login />;
+  // The account's details didn't load, so we don't know which pages this person should see.
+  if (profileFailed && !profile) {
+    return (
+      <div className="page-loading">
+        <div className="load-failed">
+          <LoadError what="your account" onRetry={refresh} />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <Layout>

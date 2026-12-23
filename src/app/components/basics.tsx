@@ -55,12 +55,51 @@ export function Icon({ name, size = 18, label }: { name: IconName; size?: number
 }
 
 // ---------------------------------------------------------------- dialogs
-export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+const FIRST_FIELD = [".modal-body input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not(:disabled)", ".modal-body textarea:not(:disabled)", ".modal-body select:not(:disabled)"].join(", ");
+
+export function Modal({
+  title,
+  onClose,
+  children,
+  wide,
+  guardTyping = true,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  wide?: boolean;
+  /** Ask before Esc or the X throws away something typed here (on unless turned off). */
+  guardTyping?: boolean;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  // One slip on Esc shouldn't lose a half-filled form, so check first once something was typed.
+  const ask = useConfirm();
+  const typed = useRef(false);
+  const asking = useRef(false);
+  const close = async () => {
+    if (asking.current) return;
+    if (guardTyping && typed.current) {
+      asking.current = true;
+      const discard = await ask({ text: "Discard what you've entered?", action: "Discard", danger: true });
+      asking.current = false;
+      if (!discard) return;
+    }
+    onClose();
+  };
+  // Whatever opened the dialog gets the keyboard focus back when it closes.
+  const opener = useRef<Element | null>(null);
   useEffect(() => {
+    opener.current ??= document.activeElement;
     const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
+    if (dialog && !dialog.open) {
+      dialog.showModal();
+      // Opening puts focus on the Close button; a form should start in its first field instead.
+      dialog.querySelector<HTMLElement>(FIRST_FIELD)?.focus();
+    }
+    return () => {
+      if (opener.current instanceof HTMLElement && opener.current.isConnected) opener.current.focus();
+    };
   }, []);
   return (
     <dialog
@@ -68,14 +107,15 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
       className={`modal${wide ? " wide" : ""}`}
       aria-labelledby={titleId}
       onClose={onClose}
+      onInput={() => (typed.current = true)}
       onCancel={(e) => {
         e.preventDefault();
-        onClose();
+        close();
       }}
     >
       <div className="modal-head">
         <h2 id={titleId}>{title}</h2>
-        <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}>
+        <button type="button" className="icon-btn" aria-label="Close" onClick={close}>
           <Icon name="close" size={20} />
         </button>
       </div>
@@ -105,9 +145,11 @@ export function TypeToConfirm({
   children: ReactNode;
 }) {
   const [typed, setTyped] = useState("");
-  const matches = typed.trim().toLowerCase() === name.trim().toLowerCase();
+  // Phones swap in curly quotes and long dashes as you type, so compare without them.
+  const plain = (s: string) => s.trim().toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, "-").replace(/\s+/g, " ");
+  const matches = plain(typed) === plain(name);
   return (
-    <Modal title={title} onClose={onClose}>
+    <Modal title={title} onClose={onClose} guardTyping={false}>
       <form
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
@@ -117,7 +159,7 @@ export function TypeToConfirm({
         {children}
         <label>
           Type <strong>{name}</strong> to confirm
-          <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={name} autoComplete="off" />
+          <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={name} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
         </label>
         <div className="btn-row">
           <button className="btn danger" disabled={!matches || pending}>
@@ -163,7 +205,8 @@ function ConfirmDialog({ ask, onAnswer }: { ask: Ask; onAnswer: (yes: boolean) =
   const titleId = useId();
   const detailId = useId();
   // "Delete plan.pdf? This can't be undone." becomes a heading and a line of detail under it.
-  const cut = ask.text.indexOf("?") + 1;
+  // The question ends at the first "?" that finishes a sentence (one inside a quoted name doesn't count).
+  const cut = (ask.text.match(/\?(?=\s|$)/)?.index ?? -1) + 1;
   const title = cut ? ask.text.slice(0, cut) : ask.text;
   const detail = cut ? ask.text.slice(cut).trim() : "";
   // Cancel takes focus first when going ahead deletes something, so Enter can't do it by accident.
@@ -226,6 +269,20 @@ export function Empty({ children, icon, action }: { children: ReactNode; icon?: 
   );
 }
 
+/** Shown in place of a list that couldn't load, so a dropped connection never reads as "nothing here". */
+export function LoadError({ what = "this", onRetry }: { what?: string; onRetry?: () => void }) {
+  return (
+    <div className="notice error load-error" role="alert">
+      <span>We couldn't load {what}. Check your connection and try again.</span>
+      {onRetry && (
+        <button type="button" className="btn small" onClick={onRetry}>
+          Try again
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function ErrorNote({ error }: { error: unknown }) {
   if (!error) return null;
   return (
@@ -264,6 +321,7 @@ export function StageSteps({ stage }: { stage: ProjectStatus }) {
           </span>
           {PROJECT_STAGE_LABEL[s]}
           {i < at && <span className="sr-only"> (done)</span>}
+          {i === at && stage === "on_hold" && <span className="sr-only"> (on hold)</span>}
         </li>
       ))}
     </ol>
@@ -323,15 +381,28 @@ const ToastContext = createContext<(text: string, kind?: Toast["kind"]) => void>
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const nextId = useRef(1);
+  const box = useRef<HTMLDivElement>(null);
   const show = useCallback((text: string, kind: Toast["kind"] = "ok") => {
+    // The messages sit in the browser's "top layer" so they show above an open dialog (the photo
+    // viewer, a form). Re-opening puts them above whichever dialog opened last.
+    const el = box.current;
+    if (el && typeof el.showPopover === "function") {
+      try {
+        if (el.matches(":popover-open")) el.hidePopover();
+        el.showPopover();
+      } catch {
+        // An older browser: the messages still show, just not above a dialog.
+      }
+    }
     const id = nextId.current++;
     setToasts((list) => [...list.slice(-2), { id, text, kind }]);
-    setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), kind === "error" ? 8000 : 4500);
+    // Long enough to read: longer messages, and anything that went wrong, stay up longer.
+    setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), Math.max(kind === "error" ? 8000 : 5000, text.length * 90));
   }, []);
   return (
     <ToastContext.Provider value={show}>
       {children}
-      <div className="toasts" role="status" aria-live="polite">
+      <div className="toasts" popover="manual" ref={box} role="status" aria-live="polite">
         {toasts.map((t) => (
           <div key={t.id} className={`toast ${t.kind}`}>
             <Icon name={t.kind === "ok" ? "check" : "close"} size={16} />

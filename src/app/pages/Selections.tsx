@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { byId, fmtDate, isPast, useProjects, useSelections } from "../hooks";
-import { Empty, Loading, StatusBadge } from "../components/ui";
+import { Empty, LoadError, Loading, StatusBadge } from "../components/ui";
 
 export function Selections() {
   const selections = useSelections();
@@ -15,15 +15,20 @@ export function Selections() {
       {items.map((s) => (
         <li key={s.id}>
           <span>
-            <Link to={`/selections/${s.id}`}>
+            {/* row-link stretches the link over the whole row, so anywhere on it can be tapped. */}
+            <Link to={`/selections/${s.id}`} className="row-link">
               <strong>{s.title}</strong>
             </Link>
             {(projects.data?.length ?? 0) > 1 && <small className="muted"> · {projectMap[s.project_id]?.name}</small>}
           </span>
           <span>
-            {s.due_date && s.status !== "approved" && (
-              <small className={isPast(s.due_date) && s.status !== "submitted" ? "overdue" : undefined}>Due {fmtDate(s.due_date)} </small>
-            )}
+            {s.due_date &&
+              s.status !== "approved" &&
+              (isPast(s.due_date) && s.status !== "submitted" ? (
+                <small className="overdue">Overdue · was due {fmtDate(s.due_date, { month: "short", day: "numeric" })} </small>
+              ) : (
+                <small>Due {fmtDate(s.due_date)} </small>
+              ))}
             <StatusBadge status={s.status} />
           </span>
         </li>
@@ -40,7 +45,18 @@ export function Selections() {
       </p>
       <section className="card">
         <h2>Needs your choice</h2>
-        {selections.isLoading ? <Loading /> : open.length ? list(open) : <Empty icon="check">You're all caught up. We'll email you when there's something new to choose.</Empty>}
+        {/* "All caught up" only once the list has really loaded; a failed load says so instead. */}
+        {!selections.data ? (
+          selections.isError ? (
+            <LoadError what="your selections" onRetry={() => selections.refetch()} />
+          ) : (
+            <Loading />
+          )
+        ) : open.length ? (
+          list(open)
+        ) : (
+          <Empty icon="check">You're all caught up. We'll email you when there's something new to choose.</Empty>
+        )}
       </section>
       {done.length > 0 && (
         <section className="card">

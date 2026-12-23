@@ -10,6 +10,7 @@ interface AuthState {
   loading: boolean;
   session: Session | null;
   profile: Profile | null;
+  profileFailed: boolean;
   isStaff: boolean;
   isOwner: boolean;
   refresh: () => Promise<void>;
@@ -28,6 +29,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     loading: false,
     session: profile ? ({ user: { id: profile.id, email: profile.email } } as unknown as Session) : null,
     profile,
+    profileFailed: false,
     isStaff: profile?.role === "owner" || profile?.role === "staff",
     isOwner: profile?.role === "owner",
     refresh: async () => rerender((n) => n + 1),

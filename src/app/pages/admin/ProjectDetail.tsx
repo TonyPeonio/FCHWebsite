@@ -2,8 +2,8 @@ import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as api from "../../../lib/api";
-import { CATEGORY_LABEL, DOC_KIND_LABEL, projectStatusLabel, type Doc, type DocumentKind, type Project } from "../../../lib/types";
-import { DocList, Empty, ErrorNote, FilePicker, Icon, Loading, Modal, plural, ProjectDot, StatusBadge, Tabs, TypeToConfirm, UploadBar, UploadFailures, useConfirm, useToast } from "../../components/ui";
+import { CATEGORY_LABEL, DOC_KIND_LABEL, PROJECT_STAGE_LABEL, projectStatusLabel, type Doc, type DocumentKind, type Project } from "../../../lib/types";
+import { DocList, Empty, ErrorNote, FilePicker, Icon, LoadError, Loading, Modal, plural, ProjectDot, StatusBadge, Tabs, TypeToConfirm, UploadBar, UploadFailures, useConfirm, useToast } from "../../components/ui";
 import { useAuth } from "../../auth";
 import { byId, fmtDate, fmtEventWhen, isPast, upcoming, useCustomStatuses, useDocuments, useEvents, usePeople, useProjects, useSelections } from "../../hooks";
 import { draftFrom, EventEditor } from "./MasterCalendar";
@@ -49,10 +49,18 @@ export function ProjectDetail() {
         <Link to="/admin/projects" className="back-link">
           <Icon name="left" size={16} /> Projects
         </Link>
-        {projects.isLoading ? <Loading rows={4} /> : <Empty icon="home">This project doesn't exist any more.</Empty>}
+        {/* Only say it's gone once the list of projects has actually loaded without it. */}
+        {projects.data ? (
+          <Empty icon="home">This project doesn't exist any more.</Empty>
+        ) : projects.isError ? (
+          <LoadError what="this project" onRetry={() => projects.refetch()} />
+        ) : (
+          <Loading rows={4} />
+        )}
       </div>
     );
   }
+  const statusLabel = projectStatusLabel(project, statuses.data);
   const toReview = (selections.data ?? []).filter((s) => s.status === "submitted").length;
   const onWebsite = (docs.data ?? []).filter((d) => d.show_on_website).length;
   const members = (people.data ?? []).filter((u) => u.project_members.some((m) => m.project_id === id)).length;
@@ -92,10 +100,15 @@ export function ProjectDetail() {
       <p className="muted">
         {project.category && <>{CATEGORY_LABEL[project.category]} · </>}
         {project.address && <>{project.address} · </>}
-        {projectStatusLabel(project, statuses.data)}
-        {project.status === "complete"
-          ? project.completed_on && <> {fmtDate(project.completed_on)}</>
-          : project.target_completion && <> · Target {fmtDate(project.target_completion)}</>}
+        {/* A finished project reads "Completed Mar 3, 2026"; one with a status of its own keeps that name in front. */}
+        {project.status === "complete" && project.completed_on ? (
+          <>
+            {statusLabel !== PROJECT_STAGE_LABEL.complete && <>{statusLabel} · </>}Completed {fmtDate(project.completed_on)}
+          </>
+        ) : (
+          statusLabel
+        )}
+        {project.status !== "complete" && project.target_completion && <> · Target {fmtDate(project.target_completion)}</>}
       </p>
       <ErrorNote error={setCompleted.error} />
       {isOwner && project.status === "complete" && (!project.category || !project.city?.trim()) && (
@@ -196,8 +209,8 @@ function Overview({ projectId }: { projectId: string }) {
           <Link to="/admin/calendar">Master calendar →</Link>
         </span>
       </div>
-      {events.isLoading ? (
-        <Loading />
+      {!events.data ? (
+        events.isError ? <LoadError what="the schedule" onRetry={() => events.refetch()} /> : <Loading />
       ) : upcoming(mine, 15).length === 0 ? (
         <Empty icon="calendar">Nothing is scheduled for this project yet. Add an event and the clients on it will see it too.</Empty>
       ) : (
@@ -252,8 +265,8 @@ function SelectionsTab({ projectId }: { projectId: string }) {
             </li>
           ))}
         </ul>
-      ) : selections.isLoading ? (
-        <Loading />
+      ) : !selections.data ? (
+        selections.isError ? <LoadError what="the selections" onRetry={() => selections.refetch()} /> : <Loading />
       ) : (
         <Empty icon="list">No selections yet. Request one to ask the client to choose tile, paint, fixtures, and so on; they get an email with a link.</Empty>
       )}
@@ -269,12 +282,15 @@ function NewSelection({ projectId, onClose }: { projectId: string; onClose: () =
   const [due, setDue] = useState("");
   const [options, setOptions] = useState<api.NewOption[]>([]);
   const toast = useToast();
+  // The email goes to the clients on this project, so warn when there aren't any yet.
+  const people = usePeople();
+  const noClients = !!people.data && !people.data.some((u) => u.role === "client" && u.project_members.some((m) => m.project_id === projectId));
 
   const create = useMutation({
     mutationFn: () => api.createSelection({ project_id: projectId, title: title.trim(), instructions: instructions.trim(), due_date: due || null }, options),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["selections"] });
-      toast("Selection sent to the client.");
+      toast(noClients ? "Selection saved. Nobody was emailed, because no client has been invited yet." : "Selection sent to the client.");
       onClose();
     },
   });
@@ -299,7 +315,7 @@ function NewSelection({ projectId, onClose }: { projectId: string; onClose: () =
         </label>
         <label>
           Due date (optional)
-          <input type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+          <input type="date" value={due} min={new Date().toLocaleDateString("en-CA")} onChange={(e) => setDue(e.target.value)} />
         </label>
 
         <fieldset>
@@ -307,7 +323,14 @@ function NewSelection({ projectId, onClose }: { projectId: string; onClose: () =
           <small className="muted">Leave empty to let the client describe or upload their own choice.</small>
           {options.map((o, i) => (
             <div key={i} className="option-edit">
-              <input aria-label={`Option ${i + 1} name`} placeholder="Option name" value={o.label} onChange={(e) => setOpt(i, { label: e.target.value })} />
+              {/* An option without a name isn't saved, so one with a photo or details must have a name. */}
+              <input
+                aria-label={`Option ${i + 1} name`}
+                placeholder="Option name"
+                required={!!o.image || !!o.description.trim()}
+                value={o.label}
+                onChange={(e) => setOpt(i, { label: e.target.value })}
+              />
               <input aria-label={`Option ${i + 1} details`} placeholder="Details (price, finish…)" value={o.description} onChange={(e) => setOpt(i, { description: e.target.value })} />
               <label className="btn small" title={o.image?.name}>
                 {o.image ? (
@@ -324,6 +347,11 @@ function NewSelection({ projectId, onClose }: { projectId: string; onClose: () =
               <button type="button" className="icon-btn" aria-label={`Remove option ${i + 1}`} onClick={() => setOptions(options.filter((_, j) => j !== i))}>
                 <Icon name="close" size={16} />
               </button>
+              {o.image && (
+                <small className="file-name" title={o.image.name}>
+                  Photo: {o.image.name}
+                </small>
+              )}
             </div>
           ))}
           <button type="button" className="link-btn" onClick={() => setOptions([...options, { label: "", description: "" }])}>
@@ -334,7 +362,11 @@ function NewSelection({ projectId, onClose }: { projectId: string; onClose: () =
         <button className="btn primary" disabled={create.isPending}>
           {create.isPending ? "Sending…" : "Send to client"}
         </button>
-        <p className="muted small">Clients on this project get an email with a link.</p>
+        {noClients ? (
+          <p className="notice warn">Nobody has been invited to this project yet, so no one will get this. Invite a client on the Clients tab first.</p>
+        ) : (
+          <p className="muted small">Clients on this project get an email with a link.</p>
+        )}
         <ErrorNote error={create.error} />
       </form>
     </Modal>
@@ -389,33 +421,40 @@ function FilesTab({ project }: { project: Project }) {
     },
     onSettled: () => setProgress(null),
   });
+  // These are pressed on a photo or file further down the page (or in the full-screen viewer), so
+  // what went wrong is said in a pop-up message there, not up in the upload box. (The viewer covers
+  // pop-up messages, so DocList is handed mutateAsync and repeats a failure inside the viewer.) The
+  // list is reloaded either way, so a delete that only half worked doesn't leave a stale row behind.
+  const failedToast = (err: unknown) => toast(err instanceof Error ? err.message : String(err), "error");
   const website = useMutation({
     mutationFn: (d: Doc) => api.setShowOnWebsite(d.id, !d.show_on_website),
-    onSuccess: refresh,
+    onSuccess: (_, d) => toast(d.show_on_website ? "Removed from the website." : "Added to the website's Our Work section."),
+    onError: failedToast,
+    onSettled: refresh,
   });
-  const remove = useMutation({ mutationFn: api.deleteDocument, onSuccess: refresh });
+  const remove = useMutation({ mutationFn: api.deleteDocument, onError: failedToast, onSettled: refresh });
   const toggle = useMutation({
     mutationFn: (d: { id: string; client_visible: boolean }) => api.setDocumentVisibility(d.id, !d.client_visible),
-    onSuccess: refresh,
+    onError: failedToast,
+    onSettled: refresh,
   });
   const captionEdit = useMutation({
     mutationFn: ({ d, text }: { d: Doc; text: string }) => api.updateDocument(d.id, { caption: text || null }),
-    onSuccess: refresh,
+    onError: failedToast,
+    onSettled: refresh,
   });
   const bulkUpdate = useMutation({
     mutationFn: ({ list, fields }: { list: Doc[]; fields: { client_visible?: boolean; show_on_website?: boolean } }) =>
       api.updateDocuments(list.map((d) => d.id), fields),
-    onSuccess: (_, { list }) => {
-      toast(`${plural(list.length, "photo")} updated.`);
-      refresh();
-    },
+    onSuccess: (_, { list }) => toast(`${plural(list.length, "photo")} updated.`),
+    onError: failedToast,
+    onSettled: refresh,
   });
   const bulkRemove = useMutation({
     mutationFn: (list: Doc[]) => api.deleteDocuments(list),
-    onSuccess: (_, list) => {
-      toast(`${plural(list.length, "photo")} deleted.`);
-      refresh();
-    },
+    onSuccess: (_, list) => toast(`${plural(list.length, "photo")} deleted.`),
+    onError: failedToast,
+    onSettled: refresh,
   });
 
   return (
@@ -473,10 +512,10 @@ function FilesTab({ project }: { project: Project }) {
             </>
           )}
           <UploadFailures failed={failed} />
-          <ErrorNote error={upload.error ?? remove.error ?? toggle.error ?? website.error ?? captionEdit.error ?? bulkUpdate.error ?? bulkRemove.error} />
+          <ErrorNote error={upload.error} />
         </section>
       )}
-      {docs.isLoading && <Loading rows={4} />}
+      {!docs.data && (docs.isError ? <LoadError what="the photos and files" onRetry={() => docs.refetch()} /> : <Loading rows={4} />)}
       {docs.data?.length === 0 && (
         <Empty icon="photo">No photos or files yet. Add progress photos, plans, permits, and contracts here; you choose which ones the client sees.</Empty>
       )}
@@ -501,10 +540,10 @@ function FilesTab({ project }: { project: Project }) {
             )}
             <DocList
               docs={group}
-              onDelete={isOwner ? (d) => remove.mutate(d) : undefined}
-              onToggleVisible={isOwner ? (d) => toggle.mutate(d) : undefined}
-              onToggleWebsite={isOwner && completed ? (d) => website.mutate(d) : undefined}
-              onCaption={isOwner ? (d, text) => captionEdit.mutate({ d, text }) : undefined}
+              onDelete={isOwner ? (d) => remove.mutateAsync(d) : undefined}
+              onToggleVisible={isOwner ? (d) => toggle.mutateAsync(d) : undefined}
+              onToggleWebsite={isOwner && completed ? (d) => website.mutateAsync(d) : undefined}
+              onCaption={isOwner ? (d, text) => captionEdit.mutateAsync({ d, text }) : undefined}
               bulk={
                 isOwner
                   ? {
@@ -562,15 +601,15 @@ function ClientsTab({ projectId }: { projectId: string }) {
                 {m.full_name || m.email} <small className="muted">{m.email}</small>
               </span>
               {isOwner && (
-                <button className="link-btn small danger" onClick={async () => (await ask({ text: `Remove ${m.email} from this project?`, action: "Remove", danger: true })) && remove.mutate(m.id)}>
+                <button className="link-btn small danger" onClick={async () => (await ask({ text: `Remove ${m.email} from this project? Their account stays; they just won't see this project.`, action: "Remove", danger: true })) && remove.mutate(m.id)}>
                   Remove
                 </button>
               )}
             </li>
           ))}
         </ul>
-      ) : people.isLoading ? (
-        <Loading rows={2} />
+      ) : !people.data ? (
+        people.isError ? <LoadError what="the people on this project" onRetry={() => people.refetch()} /> : <Loading rows={2} />
       ) : (
         <Empty icon="people">No clients can see this project yet. Invite one below: they'll get an email with a button to sign in, no password needed.</Empty>
       )}
@@ -605,8 +644,13 @@ function ClientsTab({ projectId }: { projectId: string }) {
         <button className="btn primary" disabled={invite.isPending}>
           {invite.isPending ? "Sending…" : "Send invitation"}
         </button>
-        {result && <p className="notice ok">{result}</p>}
+        {result && (
+          <p className="notice ok" role="status">
+            {result}
+          </p>
+        )}
         <ErrorNote error={invite.error ?? remove.error} />
+        <p className="muted small">Lost the email? They can open the portal's sign-in page and enter this email to get a new code.</p>
       </form>
       )}
     </section>

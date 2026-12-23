@@ -8,6 +8,8 @@ interface AuthState {
   loading: boolean;
   session: Session | null;
   profile: Profile | null;
+  /** Signed in, but the account's details couldn't be fetched (usually a dropped connection). */
+  profileFailed: boolean;
   isStaff: boolean;
   isOwner: boolean;
   refresh: () => Promise<void>;
@@ -21,16 +23,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [profileFailed, setProfileFailed] = useState(false);
 
   const load = useCallback(async (s: Session | null) => {
     setSession(s);
     if (!s) {
       setProfile(null);
+      setProfileFailed(false);
       setLoading(false);
       return;
     }
-    const { data: prof } = await supabase.from("profiles").select("*").eq("id", s.user.id).single();
-    setProfile(prof as Profile | null);
+    const { data: prof, error } = await supabase.from("profiles").select("*").eq("id", s.user.id).single();
+    // Without the profile we can't tell an owner from a client, so say so rather than guess.
+    setProfileFailed(!!error && !prof);
+    if (prof || !error) setProfile(prof as Profile | null);
     setLoading(false);
   }, []);
 
@@ -60,6 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     loading,
     session,
     profile,
+    profileFailed,
     isStaff: profile?.role === "owner" || profile?.role === "staff",
     isOwner: profile?.role === "owner",
     refresh: async () => load((await supabase.auth.getSession()).data.session),

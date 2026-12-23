@@ -1,6 +1,6 @@
 import { Link, useSearchParams } from "react-router-dom";
 import type { Selection } from "../../../lib/types";
-import { Empty, Loading, ProjectDot, StatusBadge } from "../../components/ui";
+import { Empty, LoadError, Loading, ProjectDot, StatusBadge } from "../../components/ui";
 import { byId, fmtDate, useProjects, useSelections } from "../../hooks";
 
 const waitingOnClient = (s: Selection) => s.status === "requested" || s.status === "revision_requested";
@@ -8,7 +8,7 @@ const isOverdue = (s: Selection) => waitingOnClient(s) && !!s.due_date && s.due_
 
 // ?show=review etc. (linked from the overview); no filter = everything not yet approved.
 const FILTERS = {
-  open: { label: "Not approved", test: (s: Selection) => s.status !== "approved" },
+  open: { label: "Open", test: (s: Selection) => s.status !== "approved" },
   review: { label: "Needs review", test: (s: Selection) => s.status === "submitted" },
   waiting: { label: "Waiting on client", test: waitingOnClient },
   overdue: { label: "Overdue", test: isOverdue },
@@ -50,7 +50,7 @@ export function AllSelections() {
                   <Link to={`/selections/${s.id}`}>{s.title}</Link>
                   <small className="muted">
                     {" "}
-                    <ProjectDot color={projectMap[s.project_id]?.color ?? "#999"} />{" "}
+                    <ProjectDot color={projectMap[s.project_id]?.color ?? "#6b7280"} />{" "}
                     <Link to={`/admin/projects/${s.project_id}`} className="muted">
                       {projectMap[s.project_id]?.name}
                     </Link>
@@ -65,8 +65,8 @@ export function AllSelections() {
               </li>
             ))}
           </ul>
-        ) : selections.isLoading ? (
-          <Loading rows={4} />
+        ) : !selections.data ? (
+          selections.isError ? <LoadError what="the selections" onRetry={() => selections.refetch()} /> : <Loading rows={4} />
         ) : (
           <Empty icon="list">{all.length === 0 ? "No selections yet. Request one from a project's Selections tab." : "Nothing in this list right now."}</Empty>
         )}

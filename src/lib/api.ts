@@ -19,9 +19,18 @@ import type {
   UsageLimits,
 } from "./types";
 
+/** Says what went wrong in plain words when the cause is the connection or an expired sign-in,
+ *  rather than passing on the browser's own wording ("Failed to fetch", "JWT expired"). */
+function plain(message: string): string {
+  if (/failed to fetch|networkerror|load failed|failed to send a request|relay error/i.test(message))
+    return "We couldn't reach the portal. Check your connection and try again.";
+  if (/jwt expired|invalid jwt/i.test(message)) return "You've been signed out. Please reload the page and sign in again.";
+  return message;
+}
+
 /** Unwraps a Supabase result: throws on error, otherwise returns non-null data. */
 function check<T>(result: { data: T | null; error: { message: string } | null }): NonNullable<T> {
-  if (result.error) throw new Error(result.error.message);
+  if (result.error) throw new Error(plain(result.error.message));
   return result.data as NonNullable<T>;
 }
 
@@ -31,9 +40,9 @@ export async function callFunction<T = unknown>(name: string, body: unknown): Pr
   if (error) {
     if (error instanceof FunctionsHttpError) {
       const payload = await error.context.json().catch(() => null);
-      throw new Error(payload?.error ?? error.message);
+      throw new Error(plain(payload?.error ?? error.message));
     }
-    throw error;
+    throw new Error(plain(error.message));
   }
   return data as T;
 }
@@ -417,13 +426,15 @@ export async function fetchSelections(projectId?: string): Promise<Selection[]> 
 }
 
 export async function fetchSelection(id: string): Promise<Selection> {
-  const row = check(
-    await supabase
-      .from("selections")
-      .select("*, selection_options!selection_options_selection_id_fkey(*)")
-      .eq("id", id)
-      .single(),
-  ) as Selection;
+  // maybeSingle: a selection that was deleted (or isn't this person's) comes back empty rather than
+  // as an error, so the page can tell "it's gone" from "it didn't load".
+  const result = await supabase
+    .from("selections")
+    .select("*, selection_options!selection_options_selection_id_fkey(*)")
+    .eq("id", id)
+    .maybeSingle();
+  if (!result.error && !result.data) throw new Error("Selection not found");
+  const row = check(result) as Selection;
   row.selection_options.sort((a, b) => a.sort_order - b.sort_order);
   return row;
 }
@@ -438,15 +449,18 @@ export async function createSelection(
   input: { project_id: string; title: string; instructions: string; due_date: string | null },
   options: NewOption[],
 ): Promise<void> {
-  const sel = check<{ id: string }>(await supabase.from("selections").insert(input).select("id").single());
-  const rows = [];
+  // Photos go up first: if one fails, nothing has been created yet, so trying again can't leave
+  // a second, half-made request behind.
+  const drafts = [];
   for (const [i, opt] of options.entries()) {
     if (!opt.label.trim()) continue;
     const image_path = opt.image
       ? await uploadToProject(opt.image, { projectId: input.project_id, folder: "options", track: false })
       : null;
-    rows.push({ selection_id: sel.id, label: opt.label.trim(), description: opt.description || null, image_path, sort_order: i });
+    drafts.push({ label: opt.label.trim(), description: opt.description || null, image_path, sort_order: i });
   }
+  const sel = check<{ id: string }>(await supabase.from("selections").insert(input).select("id").single());
+  const rows = drafts.map((d) => ({ selection_id: sel.id, ...d }));
   if (rows.length) check(await supabase.from("selection_options").insert(rows));
   await callFunction("notify", { type: "selection_requested", selectionId: sel.id }).catch(console.error);
 }

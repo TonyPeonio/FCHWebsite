@@ -4,7 +4,7 @@ import * as api from "../../lib/api";
 import { DOC_KIND_LABEL, type DocumentKind } from "../../lib/types";
 import { useAuth } from "../auth";
 import { useDocuments, useProjects } from "../hooks";
-import { DocList, Empty, ErrorNote, FilePicker, Icon, Loading, plural, UploadBar, UploadFailures, useToast } from "../components/ui";
+import { DocList, Empty, ErrorNote, FilePicker, Icon, LoadError, Loading, plural, UploadBar, UploadFailures, useToast } from "../components/ui";
 
 const ORDER: DocumentKind[] = ["photo", "plan", "permit", "contract", "selection", "other"];
 
@@ -22,6 +22,9 @@ export function Files() {
 
   const activeProject = projectId || projects.data?.[0]?.id || "";
   const visible = (docs.data ?? []).filter((d) => d.project_id === activeProject);
+  // The page needs both lists. If either couldn't load, say so rather than showing "Nothing here yet".
+  const loadFailed = (!docs.data && docs.isError) || (!projects.data && projects.isError);
+  const loaded = !!docs.data && !!projects.data;
 
   const upload = useMutation({
     mutationFn: () =>
@@ -43,13 +46,18 @@ export function Files() {
       setFiles(failures.map((f) => f.file));
       if (!failures.length) setCaption("");
       if (sent) toast(`${plural(sent, "file")} sent to First Choice Homes.`);
+    },
+    // Refresh the list whether or not it all worked: some files may have arrived before a failure.
+    onSettled: () => {
+      setProgress(null);
       qc.invalidateQueries({ queryKey: ["documents"] });
     },
-    onSettled: () => setProgress(null),
   });
   const remove = useMutation({
     mutationFn: api.deleteDocument,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["documents"] }),
+    onError: (err) => toast(`That file wasn't deleted. ${err instanceof Error ? err.message : "Please try again."}`, "error"),
+    // Refresh either way: a delete that fails partway can still have taken the file off the list.
+    onSettled: () => qc.invalidateQueries({ queryKey: ["documents"] }),
   });
 
   return (
@@ -75,29 +83,7 @@ export function Files() {
         </label>
       )}
 
-      {docs.isLoading && (
-        <div className="card">
-          <Loading rows={4} />
-        </div>
-      )}
-      {docs.isSuccess && visible.length === 0 && (
-        <div className="card">
-          <Empty icon="photo">Nothing here yet. Plans, permits, and progress photos will appear as we share them.</Empty>
-        </div>
-      )}
-      {ORDER.map((kind) => {
-        const group = visible.filter((d) => d.kind === kind);
-        if (!group.length) return null;
-        return (
-          <section key={kind} className="card">
-            <h2>
-              {DOC_KIND_LABEL[kind]} <small className="muted">({group.length})</small>
-            </h2>
-            <DocList docs={group} onDelete={(d) => remove.mutate(d)} canDelete={(d) => d.uploaded_by === session?.user.id} />
-          </section>
-        );
-      })}
-
+      {/* Sending something comes first, so nobody has to scroll past every photo to find it. */}
       {activeProject && (
         <section className="card">
           <h2>Share something with us</h2>
@@ -128,9 +114,41 @@ export function Files() {
             </>
           )}
           <UploadFailures failed={failed} />
-          <ErrorNote error={upload.error ?? remove.error} />
+          <ErrorNote error={upload.error} />
         </section>
       )}
+
+      {loadFailed ? (
+        <LoadError
+          what="your photos and files"
+          onRetry={() => {
+            projects.refetch();
+            docs.refetch();
+          }}
+        />
+      ) : !loaded ? (
+        <div className="card">
+          <Loading rows={4} />
+        </div>
+      ) : (
+        visible.length === 0 && (
+          <div className="card">
+            <Empty icon="photo">Nothing here yet. Plans, permits, and progress photos will appear as we share them.</Empty>
+          </div>
+        )
+      )}
+      {ORDER.map((kind) => {
+        const group = visible.filter((d) => d.kind === kind);
+        if (!group.length) return null;
+        return (
+          <section key={kind} className="card">
+            <h2>
+              {DOC_KIND_LABEL[kind]} <small className="muted">({group.length})</small>
+            </h2>
+            <DocList docs={group} onDelete={(d) => remove.mutate(d)} canDelete={(d) => d.uploaded_by === session?.user.id} />
+          </section>
+        );
+      })}
     </div>
   );
 }

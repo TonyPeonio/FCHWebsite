@@ -11,7 +11,8 @@ function fmtSize(bytes: number) {
   return bytes >= 1024 * MB ? `${(bytes / 1024 / MB).toFixed(2)} GB` : `${(bytes / MB).toFixed(1)} MB`;
 }
 
-function Meter({ label, used, limitMb, detail }: { label: string; used: number; limitMb: number; detail?: string }) {
+/** One bar. `low` finishes the sentence "Running low: …", shown once the bar turns yellow or red. */
+function Meter({ label, used, limitMb, detail, low }: { label: string; used: number; limitMb: number; detail?: string; low: string }) {
   const pct = (used / (limitMb * MB)) * 100;
   const level = pct >= 90 ? "error" : pct >= 75 ? "warn" : "ok";
   return (
@@ -26,6 +27,7 @@ function Meter({ label, used, limitMb, detail }: { label: string; used: number; 
         <span className={`meter-${level}`} style={{ width: `${Math.min(pct, 100)}%` }} />
       </div>
       {detail && <small className="muted">{detail}</small>}
+      {level !== "ok" && <p className={`notice ${level} small`}>Running low: {low}</p>}
     </div>
   );
 }
@@ -63,15 +65,21 @@ export function SpaceUsed() {
       {used.data && fileUsage.data && limits.data ? (
         <>
           <Meter
-            label="Files (Cloudflare R2)"
+            label="Photos & files"
             used={storageBytes}
             limitMb={limits.data.storage_limit_mb}
+            low="delete photos you no longer need, or raise the limit."
             detail={[
               `${files} file${files === 1 ? "" : "s"}`,
               ...areas.filter((a) => a.files > 0).map((a) => `${AREA_LABEL[a.area]} ${fmtSize(a.bytes)}`),
             ].join(" · ")}
           />
-          <Meter label="Database" used={Number(used.data.database_bytes)} limitMb={limits.data.database_limit_mb} />
+          <Meter
+            label="Portal data"
+            used={Number(used.data.database_bytes)}
+            limitMb={limits.data.database_limit_mb}
+            low="ask whoever looks after the portal about making more room."
+          />
         </>
       ) : (
         <p className="muted">{used.isLoading || fileUsage.isLoading || limits.isLoading ? "Loading…" : null}</p>
@@ -83,23 +91,29 @@ export function SpaceUsed() {
             save.mutate();
           }}
         >
+          {/* The figures are the hosting plans' own: Cloudflare R2 for files, Supabase for the database. */}
           <p className="muted small">
-            Files: Cloudflare R2 includes 10240 MB free, then about $0.015 per GB each month, so set this to what you're
-            happy to pay for (e.g. 30720 MB ≈ $0.30/month). Database: Supabase Free is 500 MB, Pro is 8192 MB.
+            These limits are only an early warning: they set when the bars above change color, and nothing is switched
+            off when one is reached. Your plan includes 10 GB (10,240 MB) for photos and files at no charge; past that
+            it costs about $0.015 per GB each month, so set the limit to what you're happy to pay for (30,720 MB is
+            about $0.30 a month). Portal data is everything else the portal keeps, like projects, the calendar, and
+            selections: the free plan allows 500 MB and the paid plan 8,192 MB.
           </p>
           <div className="grid-2 tight">
             <label>
-              Files limit (MB)
+              Photos & files limit (MB)
               <input type="number" min={1} required value={editing.storage_limit_mb} onChange={(e) => setEditing({ ...editing, storage_limit_mb: Number(e.target.value) })} />
+              {editing.storage_limit_mb > 0 && <span className="hint">That's {fmtSize(editing.storage_limit_mb * MB)}.</span>}
             </label>
             <label>
-              Database limit (MB)
+              Portal data limit (MB)
               <input type="number" min={1} required value={editing.database_limit_mb} onChange={(e) => setEditing({ ...editing, database_limit_mb: Number(e.target.value) })} />
+              {editing.database_limit_mb > 0 && <span className="hint">That's {fmtSize(editing.database_limit_mb * MB)}.</span>}
             </label>
           </div>
           <div className="btn-row">
             <button className="btn primary" disabled={save.isPending}>
-              Save
+              {save.isPending ? "Saving…" : "Save"}
             </button>
             <button type="button" className="btn" onClick={() => setEditing(null)}>
               Cancel

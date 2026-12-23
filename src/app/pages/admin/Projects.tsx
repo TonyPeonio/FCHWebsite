@@ -11,13 +11,23 @@ import {
   type ProjectCategory,
   type ProjectStatus,
 } from "../../../lib/types";
-import { Empty, ErrorNote, Icon, Loading, Modal, ProjectDot, useConfirm, useToast } from "../../components/ui";
+import { Empty, ErrorNote, Icon, LoadError, Loading, Modal, ProjectDot, useConfirm, useToast } from "../../components/ui";
 import { useAuth } from "../../auth";
 import { fmtDate, useCustomStatuses, usePeople, useProjects, useSelections } from "../../hooks";
 
 const STAGES = Object.keys(PROJECT_STAGE_LABEL) as ProjectStatus[];
 
-const PALETTE = ["#2f6f8f", "#b5651d", "#5b8c3a", "#8e44ad", "#c0392b", "#16a085", "#d4a017", "#34495e"];
+// Suggested calendar colors. The names are read out by screen readers and shown on hover.
+const PALETTE = [
+  { color: "#2f6f8f", name: "Blue" },
+  { color: "#b5651d", name: "Rust" },
+  { color: "#5b8c3a", name: "Green" },
+  { color: "#8e44ad", name: "Purple" },
+  { color: "#c0392b", name: "Red" },
+  { color: "#16a085", name: "Teal" },
+  { color: "#d4a017", name: "Gold" },
+  { color: "#34495e", name: "Slate" },
+];
 
 export function ProjectForm({
   project,
@@ -35,10 +45,18 @@ export function ProjectForm({
   const qc = useQueryClient();
   const toast = useToast();
   const statuses = useCustomStatuses();
-  const [p, setP] = useState<Partial<Project>>(
+  const projects = useProjects();
+  // A new project starts with the first suggested color no other project has, so jobs are easy to
+  // tell apart on the calendar; once every color is taken (or the list isn't known), any of them.
+  const newColor = () => {
+    const taken = new Set((projects.data ?? []).map((other) => other.color.toLowerCase()));
+    const free = projects.data ? PALETTE.find((c) => !taken.has(c.color)) : undefined;
+    return (free ?? PALETTE[Math.floor(Math.random() * PALETTE.length)]).color;
+  };
+  const [p, setP] = useState<Partial<Project>>(() =>
     project
       ? { ...project, ...(completing && { status: "complete" as const, custom_status_id: null }) }
-      : { name: "", address: "", status: "planning", color: PALETTE[Math.floor(Math.random() * PALETTE.length)], ...defaults },
+      : { name: "", address: "", status: "planning", color: newColor(), ...defaults },
   );
   const save = useMutation({
     mutationFn: () =>
@@ -134,7 +152,16 @@ export function ProjectForm({
             <input type="color" value={p.color} onChange={(e) => setP({ ...p, color: e.target.value })} />
             <span className="swatches" role="group" aria-label="Suggested colors">
               {PALETTE.map((c) => (
-                <button key={c} type="button" className={`swatch${p.color === c ? " on" : ""}`} style={{ background: c }} aria-label={`Use color ${c}`} aria-pressed={p.color === c} onClick={() => setP({ ...p, color: c })} />
+                <button
+                  key={c.color}
+                  type="button"
+                  className={`swatch${p.color === c.color ? " on" : ""}`}
+                  style={{ background: c.color }}
+                  title={c.name}
+                  aria-label={`Use ${c.name.toLowerCase()}`}
+                  aria-pressed={p.color === c.color}
+                  onClick={() => setP({ ...p, color: c.color })}
+                />
               ))}
             </span>
           </label>
@@ -144,7 +171,7 @@ export function ProjectForm({
           </label>
           <label>
             Target completion
-            <input type="date" value={p.target_completion ?? ""} onChange={(e) => setP({ ...p, target_completion: e.target.value })} />
+            <input type="date" value={p.target_completion ?? ""} min={p.start_date || undefined} onChange={(e) => setP({ ...p, target_completion: e.target.value })} />
           </label>
           {p.status === "complete" && (
             <label>
@@ -199,7 +226,7 @@ export function Projects() {
         {isOwner && (
           <div className="btn-row">
             <button className="btn" onClick={() => setManaging(true)}>
-              Statuses
+              Manage statuses
             </button>
             <button className="btn primary" onClick={() => setCreating(true)}>
               <Icon name="plus" size={16} /> New project
@@ -220,8 +247,8 @@ export function Projects() {
           <input type="search" placeholder="Search by name, address, or client" value={search} onChange={(e) => setSearch(e.target.value)} />
         </label>
       </div>
-      {projects.isLoading ? (
-        <Loading rows={5} />
+      {!projects.data ? (
+        projects.isError ? <LoadError what="your projects" onRetry={() => projects.refetch()} /> : <Loading rows={5} />
       ) : rows.length === 0 ? (
         <div className="card">
           <Empty
@@ -252,18 +279,26 @@ export function Projects() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((p) => (
-              <tr key={p.id}>
-                <td>
-                  <ProjectDot color={p.color} /> <Link to={`/admin/projects/${p.id}`}>{p.name}</Link>
-                  <div className="muted small">{[p.category && CATEGORY_LABEL[p.category], p.address].filter(Boolean).join(" · ")}</div>
-                </td>
-                <td data-label="Status">{projectStatusLabel(p, statuses.data)}</td>
-                <td data-label="Clients">{clientsOf(p.id).map((c) => c.full_name || c.email).join(", ") || <span className="muted">None yet</span>}</td>
-                <td data-label={p.status === "complete" ? "Completed" : "Target"}>{fmtDate(p.status === "complete" ? p.completed_on : p.target_completion)}</td>
-                <td>{pending(p.id) > 0 && <Link to={`/admin/projects/${p.id}?tab=selections`} className="badge badge-submitted">{pending(p.id)} to review</Link>}</td>
-              </tr>
-            ))}
+            {rows.map((p) => {
+              const done = p.status === "complete";
+              // Under the "Target" heading a finished project's date is when it was completed, so say so.
+              const spellOut = done && stage !== "complete";
+              return (
+                <tr key={p.id}>
+                  <td>
+                    <ProjectDot color={p.color} /> <Link to={`/admin/projects/${p.id}`}>{p.name}</Link>
+                    <div className="muted small">{[p.category && CATEGORY_LABEL[p.category], p.address].filter(Boolean).join(" · ")}</div>
+                  </td>
+                  <td data-label="Status">{projectStatusLabel(p, statuses.data)}</td>
+                  <td data-label="Clients">{clientsOf(p.id).map((c) => c.full_name || c.email).join(", ") || <span className="muted">None yet</span>}</td>
+                  {/* On a phone each cell carries its own label; one that already says "Completed" goes without. */}
+                  <td data-label={spellOut ? undefined : done ? "Completed" : "Target"}>
+                    {spellOut ? p.completed_on && `Completed ${fmtDate(p.completed_on)}` : fmtDate(done ? p.completed_on : p.target_completion)}
+                  </td>
+                  <td>{pending(p.id) > 0 && <Link to={`/admin/projects/${p.id}?tab=selections`} className="badge badge-submitted">{pending(p.id)} to review</Link>}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

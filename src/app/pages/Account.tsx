@@ -24,8 +24,8 @@ export function CalendarFeed({ compact }: { compact?: boolean }) {
     <section className={compact ? "feed compact" : "card feed"}>
       <h2>See the schedule in your own calendar</h2>
       <p className="muted small">
-        Copy this private link and subscribe to it once; your calendar then stays up to date on its own{isStaff ? " and includes every project" : ""}. Don't share
-        the link.
+        Copy this private link and subscribe to it once; your calendar then stays up to date on its own{isStaff ? " and includes every project" : ""}. Anyone
+        with this link can see {isStaff ? "the" : "your"} schedule, so keep it to yourself.
       </p>
       <div className="copy-row">
         <input readOnly aria-label="Your private calendar link" value={url} onFocus={(e) => e.target.select()} />
@@ -64,7 +64,7 @@ export function CalendarFeed({ compact }: { compact?: boolean }) {
       </details>
       {!compact && (
         <button className="link-btn small" onClick={async () => (await ask({ text: "Make a new link? The old one will stop working.", action: "Make a new link" })) && rotate.mutate()}>
-          Reset link
+          Make a new link
         </button>
       )}
     </section>
@@ -72,7 +72,7 @@ export function CalendarFeed({ compact }: { compact?: boolean }) {
 }
 
 export function Account() {
-  const { profile, refresh } = useAuth();
+  const { profile, refresh, isStaff } = useAuth();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
@@ -114,9 +114,16 @@ export function Account() {
         <p className="muted">
           Signed in as <strong>{profile?.email}</strong>
         </p>
+        {/* Clients can't change their own email; the office does it for them. */}
+        {!isStaff && (
+          <p className="muted small">
+            To change your email, call us at <a href="tel:+13606732926">(360) 673-2926</a>.
+          </p>
+        )}
         <label>
           Name
-          <input value={name} autoComplete="name" onChange={(e) => setName(e.target.value)} />
+          {/* A name is needed, and spaces alone don't count. */}
+          <input value={name} autoComplete="name" required pattern=".*\S.*" title="Please enter your name" onChange={(e) => setName(e.target.value)} />
         </label>
         <label>
           Phone

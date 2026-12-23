@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as api from "../../../lib/api";
 import type { Quote, QuoteStatus } from "../../../lib/types";
-import { Empty, ErrorNote, Icon, Loading, useToast } from "../../components/ui";
+import { Empty, ErrorNote, Icon, LoadError, Loading, useToast } from "../../components/ui";
 import { useAuth } from "../../auth";
 import { byId, fmtDate, useProjects, useQuotes, useSignedUrls } from "../../hooks";
 import { ProjectForm } from "./Projects";
@@ -37,6 +37,9 @@ function QuoteCard({ q }: { q: Quote }) {
     mutationFn: (fields: Parameters<typeof api.updateQuote>[1]) => api.updateQuote(q.id, fields),
     onSuccess: (_, fields) => {
       if (fields.staff_notes !== undefined) toast("Notes saved.");
+      // Under the usual "New & contacted" list a card disappears when its status changes, so say where it went.
+      const moved = STATUSES.find((s) => s.value === fields.status);
+      if (moved) toast(`Moved to "${moved.label}".`);
       qc.invalidateQueries({ queryKey: ["quotes"] });
     },
   });
@@ -70,17 +73,29 @@ function QuoteCard({ q }: { q: Quote }) {
       {q.message && <p className="pre quote-msg">{q.message}</p>}
       {q.file_paths.length > 0 && (
         <ul className="doc-list" aria-label="Attached files">
-          {q.file_paths.map((p) => (
-            <li key={p}>
-              <a href={files.data?.[p]} target="_blank" rel="noopener" className="doc-link">
-                <Icon name="file" /> {p.split("/").pop()!.replace(/^\d+-/, "")}
-              </a>
-            </li>
-          ))}
+          {q.file_paths.map((p) => {
+            const name = p.split("/").pop()!.replace(/^\d+-/, "");
+            const url = files.data?.[p];
+            return (
+              <li key={p}>
+                {url ? (
+                  <a href={url} target="_blank" rel="noopener" className="doc-link">
+                    <Icon name="file" /> {name}
+                  </a>
+                ) : (
+                  // No link yet: show the name as plain text, not a link that goes nowhere.
+                  <span className="doc-link">
+                    <Icon name="file" /> {name} {!files.isError && <small className="muted">{files.isFetching ? "Preparing…" : "Not available right now"}</small>}
+                  </span>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
+      {files.isError && <LoadError what="the attached files" onRetry={() => files.refetch()} />}
       <label>
-        Notes for yourself <small className="muted">(the customer never sees these; saved when you click away)</small>
+        Notes for yourself <small className="muted">(the customer never sees these. Saved automatically when you leave this box.)</small>
         <textarea rows={2} value={notes} readOnly={!isOwner} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== (q.staff_notes ?? "") && update.mutate({ staff_notes: notes })} />
       </label>
       {isOwner &&
@@ -132,8 +147,8 @@ export function Quotes() {
           </button>
         ))}
       </div>
-      {quotes.isLoading ? (
-        <Loading rows={4} />
+      {!quotes.data ? (
+        quotes.isError ? <LoadError what="the inquiries" onRetry={() => quotes.refetch()} /> : <Loading rows={4} />
       ) : rows.length ? (
         rows.map((q) => <QuoteCard key={q.id} q={q} />)
       ) : (
@@ -143,7 +158,6 @@ export function Quotes() {
           </Empty>
         </div>
       )}
-      <ErrorNote error={quotes.error} />
     </div>
   );
 }

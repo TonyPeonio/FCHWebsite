@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type MouseEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as api from "../../../lib/api";
-import { DAYS, SITE_PHOTOS, type Faq, type Review, type SiteContent, type SitePhoto } from "../../../lib/siteContent";
+import { DAYS, SITE_PHOTOS, withDefaults, type Faq, type Review, type SiteContent, type SitePhoto } from "../../../lib/siteContent";
 import { DropZone, ErrorNote, Icon, Loading, useConfirm, useToast } from "../../components/ui";
 import { useSignedUrls, useSiteContent } from "../../hooks";
 
@@ -16,14 +16,52 @@ const TEXT_FIELDS: { key: TextKey; label: string; long?: boolean }[] = [
   { key: "welcomeTagline", label: "Welcome: closing line (in italics)" },
 ];
 
+const STRING_KEYS: TextKey[] = [...TEXT_FIELDS.map((f) => f.key), "phone", "email", "address"];
+
 const sameText = (a: SiteContent, b: SiteContent) =>
   JSON.stringify({ ...a, photos: null }) === JSON.stringify({ ...b, photos: null });
+
+// Unsaved edits are kept here, for this browser tab only, so going to another page of the portal
+// and coming back doesn't lose them.
+const DRAFT_KEY = "fch-website-draft";
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+
+/** Unsaved edits left from an earlier visit to this page, or null if there are none. */
+function storedDraft(): SiteContent | null {
+  try {
+    const raw = sessionStorage.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    const kept = JSON.parse(raw) as Partial<SiteContent>;
+    // withDefaults guarantees the shape this page expects, but it also tidies: it would drop a
+    // half-written review and refill a box that had been emptied. A draft should come back as it
+    // was typed, so what was typed goes back on top.
+    const draft = withDefaults(kept);
+    for (const key of STRING_KEYS) {
+      const typed = kept[key];
+      if (typeof typed === "string") draft[key] = typed;
+    }
+    if (Array.isArray(kept.reviews)) {
+      draft.reviews = kept.reviews.map((r) => ({
+        title: str(r?.title),
+        text: str(r?.text),
+        name: str(r?.name),
+        date: str(r?.date),
+        stars: Math.min(5, Math.max(1, Math.round(Number(r?.stars) || 5))),
+      }));
+    }
+    if (Array.isArray(kept.faq)) draft.faq = kept.faq.map((f) => ({ question: str(f?.question), answer: str(f?.answer) }));
+    return draft;
+  } catch {
+    return null; // storage is blocked or the copy is unreadable: start from what's saved
+  }
+}
 
 /** Owner-only: edit the public home page's hours, contact details, text, and photos. */
 export function Website() {
   const qc = useQueryClient();
   const saved = useSiteContent();
-  const [draft, setDraft] = useState<SiteContent | null>(null);
+  // Starts from any unsaved edits left here earlier; otherwise it's filled from what's saved, below.
+  const [draft, setDraft] = useState<SiteContent | null>(storedDraft);
   const [notice, setNotice] = useState<string | null>(null);
   const toast = useToast();
   const ask = useConfirm();
@@ -38,11 +76,48 @@ export function Website() {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [unsaved]);
+  // Moving around inside the portal doesn't reload the tab, so nothing asks first: keep the unsaved
+  // edits instead, and bring them back when this page is opened again. Saving or undoing clears them.
+  useEffect(() => {
+    if (!draft || !saved.data) return;
+    try {
+      if (unsaved) sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ ...draft, photos: {} }));
+      else sessionStorage.removeItem(DRAFT_KEY);
+    } catch {
+      // Storage is full or blocked: the edits just aren't kept between pages.
+    }
+  }, [draft, saved.data, unsaved]);
+  // A photo dropped just outside one of the small photo boxes would make the browser open the image
+  // file in place of the portal, losing any unsaved text. While this page is open, a miss does nothing.
+  useEffect(() => {
+    const miss = (e: DragEvent) => {
+      if (e.defaultPrevented) return; // a photo box is handling it
+      if (!Array.from(e.dataTransfer?.types ?? []).includes("Files")) return; // e.g. dragging text
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "none";
+    };
+    window.addEventListener("dragover", miss);
+    window.addEventListener("drop", miss);
+    return () => {
+      window.removeEventListener("dragover", miss);
+      window.removeEventListener("drop", miss);
+    };
+  }, []);
 
   const save = useMutation({
-    // Photos are saved as soon as they're uploaded, so keep whatever is saved for them now.
-    mutationFn: (d: SiteContent) => api.saveSiteContent({ ...d, photos: saved.data?.photos ?? {} }),
-    onSuccess: () => {
+    mutationFn: async (d: SiteContent) => {
+      // Photos are saved as soon as they're uploaded, so keep whatever is saved for them now.
+      const content = { ...d, photos: saved.data?.photos ?? {} };
+      await api.saveSiteContent(content);
+      return content;
+    },
+    onSuccess: (content, sent) => {
+      // Saved text is tidied when it's read back (stray spaces trimmed, empty reviews dropped). Show
+      // that tidied copy in the boxes too; otherwise a trailing space would count as an "unsaved
+      // change" for ever. Anything typed while the save was under way is kept as it is.
+      const stored = withDefaults(content);
+      qc.setQueryData(["site-content"], stored);
+      setDraft((now) => (now && sameText(now, sent) ? stored : now));
       setNotice("Saved. The website shows the changes within about a minute.");
       toast("Website saved.");
       qc.invalidateQueries({ queryKey: ["site-content"] });

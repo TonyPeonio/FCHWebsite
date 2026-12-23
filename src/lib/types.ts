@@ -134,9 +134,9 @@ export const SELECTION_STATUS_LABEL: Record<SelectionStatus, string> = {
 /** Same statuses, worded for the client. */
 export const SELECTION_STATUS_LABEL_CLIENT: Record<SelectionStatus, string> = {
   requested: "Needs your choice",
-  submitted: "Submitted",
+  submitted: "Sent for review",
   approved: "Approved",
-  revision_requested: "Changes requested",
+  revision_requested: "Needs your update",
 };
 
 /** The built-in project stages, in order. */

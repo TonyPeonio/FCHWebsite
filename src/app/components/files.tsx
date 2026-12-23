@@ -3,10 +3,14 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { UploadFailure, UploadProgress } from "../../lib/api";
 import type { Doc } from "../../lib/types";
+import { useAuth } from "../auth";
 import { fmtDate, formatBytes, useSignedUrls } from "../hooks";
-import { Icon, plural, useConfirm } from "./basics";
+import { Icon, LoadError, plural, useConfirm } from "./basics";
 
 const isImage = (d: Doc) => d.mime_type?.startsWith("image/");
+// What a client sends in (from their Photos & files page or with a selection) is stored under the
+// project's "uploads" folder; what the builder adds goes under "docs". See uploadToProject.
+const isFromClient = (d: Doc) => d.storage_path.includes("/uploads/");
 
 // ---------------------------------------------------------------- stored photos & files
 export interface BulkActions {
@@ -17,15 +21,17 @@ export interface BulkActions {
   busy?: boolean;
 }
 
+// The actions below may return a promise (e.g. a mutation's mutateAsync). If it fails, the photo
+// viewer says so itself: it covers the whole screen, pop-up messages included.
 interface DocListProps {
   docs: Doc[];
-  onDelete?: (d: Doc) => void;
-  onToggleVisible?: (d: Doc) => void;
+  onDelete?: (d: Doc) => unknown;
+  onToggleVisible?: (d: Doc) => unknown;
   /** Only passed for completed projects: choose photos for the public "Our Work" gallery. */
-  onToggleWebsite?: (d: Doc) => void;
+  onToggleWebsite?: (d: Doc) => unknown;
   canDelete?: (d: Doc) => boolean;
   /** Owner: change a photo's caption (from the photo viewer). */
-  onCaption?: (d: Doc, caption: string) => void;
+  onCaption?: (d: Doc, caption: string) => unknown;
   /** Owner: lets several photos be selected and changed at once. */
   bulk?: BulkActions;
 }
@@ -33,10 +39,16 @@ interface DocListProps {
 /** Photos render as a thumbnail grid (tap to view them full screen); everything else as a download list. */
 export function DocList({ docs, onDelete, onToggleVisible, onToggleWebsite, canDelete, onCaption, bulk }: DocListProps) {
   const ask = useConfirm();
-  const { data: urls = {} } = useSignedUrls(
+  const { isStaff } = useAuth();
+  const signed = useSignedUrls(
     "project-files",
     docs.flatMap((d) => (d.thumb_path ? [d.storage_path, d.thumb_path] : [d.storage_path])),
   );
+  const urls = signed.data ?? {};
+  // Shown beside a file whose link isn't there: still on its way, or (rarely) not allowed.
+  const noLink = signed.isError ? "" : signed.isFetching ? "Preparing…" : "Not available right now";
+  // The owner sees which photos and files came from the client, so they aren't taken for their own.
+  const fromClient = (d: Doc) => isStaff && isFromClient(d);
   const images = docs.filter(isImage);
   const others = docs.filter((d) => !isImage(d));
   const [viewing, setViewing] = useState<string | null>(null);
@@ -44,6 +56,20 @@ export function DocList({ docs, onDelete, onToggleVisible, onToggleWebsite, canD
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const chosen = images.filter((d) => picked.has(d.id));
   const mayDelete = (d: Doc) => !!onDelete && (canDelete?.(d) ?? true);
+  // What went wrong with the last thing pressed, for the photo viewer to show (see DocListProps).
+  const [problem, setProblem] = useState<string | null>(null);
+  const attempt = async (action: () => unknown) => {
+    setProblem(null);
+    try {
+      await action();
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : String(err));
+    }
+  };
+  const view = (id: string | null) => {
+    setProblem(null);
+    setViewing(id);
+  };
 
   const togglePick = (id: string) =>
     setPicked((prev) => {
@@ -60,17 +86,17 @@ export function DocList({ docs, onDelete, onToggleVisible, onToggleWebsite, canD
   const actions = (d: Doc) => (
     <span className="doc-actions">
       {onToggleWebsite && isImage(d) && (
-        <button type="button" className="link-btn small" onClick={() => onToggleWebsite(d)}>
+        <button type="button" className="link-btn small" onClick={() => attempt(() => onToggleWebsite(d))}>
           {d.show_on_website ? "Remove from website" : "Show on website"}
         </button>
       )}
       {onToggleVisible && (
-        <button type="button" className="link-btn small" onClick={() => onToggleVisible(d)}>
+        <button type="button" className="link-btn small" onClick={() => attempt(() => onToggleVisible(d))}>
           {d.client_visible ? "Hide from client" : "Show to client"}
         </button>
       )}
       {mayDelete(d) && (
-        <button type="button" className="link-btn small danger" onClick={async () => (await ask({ text: `Delete ${d.file_name}? This can't be undone.`, action: "Delete", danger: true })) && onDelete!(d)}>
+        <button type="button" className="link-btn small danger" onClick={async () => (await ask({ text: `Delete ${d.file_name}? This can't be undone.`, action: "Delete", danger: true })) && attempt(() => onDelete!(d))}>
           Delete
         </button>
       )}
@@ -79,6 +105,7 @@ export function DocList({ docs, onDelete, onToggleVisible, onToggleWebsite, canD
 
   return (
     <>
+      {signed.isError && <LoadError what="the photos and download links" onRetry={() => signed.refetch()} />}
       {bulk && images.length > 1 && (
         <div className={`bulk-bar${selecting ? " on" : ""}`}>
           {!selecting ? (
@@ -147,13 +174,13 @@ export function DocList({ docs, onDelete, onToggleVisible, onToggleWebsite, canD
                   className="photo-btn"
                   aria-pressed={selecting ? isPicked : undefined}
                   aria-label={selecting ? `Select photo: ${name}` : `View photo: ${name}`}
-                  onClick={() => (selecting ? togglePick(d.id) : setViewing(d.id))}
+                  onClick={() => (selecting ? togglePick(d.id) : view(d.id))}
                 >
                   <Thumb src={urls[d.thumb_path ?? d.storage_path]} alt="" />
                   {d.show_on_website && <span className="web-badge">On website</span>}
                   {!d.client_visible && (
                     <span className="staff-badge">
-                      <Icon name="eyeOff" size={12} /> Staff only
+                      <Icon name="eyeOff" size={12} /> Hidden from client
                     </span>
                   )}
                   {selecting && (
@@ -164,7 +191,9 @@ export function DocList({ docs, onDelete, onToggleVisible, onToggleWebsite, canD
                 </button>
                 <figcaption>
                   {d.caption && <span>{d.caption}</span>}
-                  <small className="muted">{fmtDate(d.created_at)}</small>
+                  <small className="muted">
+                    {fmtDate(d.created_at)} {fromClient(d) && <span className="badge">From client</span>}
+                  </small>
                   {!selecting && actions(d)}
                 </figcaption>
               </figure>
@@ -177,14 +206,22 @@ export function DocList({ docs, onDelete, onToggleVisible, onToggleWebsite, canD
         <ul className="doc-list">
           {others.map((d) => (
             <li key={d.id} className={d.client_visible ? "" : "internal"}>
-              <a href={urls[d.storage_path]} target="_blank" rel="noopener" className="doc-link">
-                <Icon name="file" /> {d.file_name}
-              </a>
+              {urls[d.storage_path] ? (
+                <a href={urls[d.storage_path]} target="_blank" rel="noopener" className="doc-link">
+                  <Icon name="file" /> {d.file_name}
+                </a>
+              ) : (
+                // No link yet: show the name as plain text, not a link that goes nowhere.
+                <span className="doc-link">
+                  <Icon name="file" /> {d.file_name} {noLink && <small className="muted">{noLink}</small>}
+                </span>
+              )}
               <small className="muted">
                 {d.caption && <>{d.caption} · </>}
                 {fmtDate(d.created_at)} {formatBytes(d.size_bytes) && `· ${formatBytes(d.size_bytes)}`}
-                {!d.client_visible && " · staff only"}
+                {!d.client_visible && " · hidden from client"}
               </small>
+              {fromClient(d) && <span className="badge">From client</span>}
               {actions(d)}
             </li>
           ))}
@@ -195,10 +232,13 @@ export function DocList({ docs, onDelete, onToggleVisible, onToggleWebsite, canD
         <PhotoViewer
           photos={images}
           urls={urls}
+          urlsFailed={signed.isError}
           startId={viewing}
-          onClose={() => setViewing(null)}
-          onCaption={onCaption}
+          onClose={() => view(null)}
+          onCaption={onCaption && ((d, text) => attempt(() => onCaption(d, text)))}
           actions={(d) => actions(d)}
+          fromClient={fromClient}
+          problem={problem}
         />
       )}
     </>
@@ -225,17 +265,25 @@ function Thumb({ src, alt }: { src: string | undefined; alt: string }) {
 function PhotoViewer({
   photos,
   urls,
+  urlsFailed,
   startId,
   onClose,
   onCaption,
   actions,
+  fromClient,
+  problem,
 }: {
   photos: Doc[];
   urls: Record<string, string>;
+  /** The photos' links couldn't be fetched, so say that rather than "Loading…" for ever. */
+  urlsFailed: boolean;
   startId: string;
   onClose: () => void;
   onCaption?: (d: Doc, caption: string) => void;
   actions: (d: Doc) => ReactNode;
+  fromClient: (d: Doc) => boolean;
+  /** What went wrong with the last thing pressed here, if anything. */
+  problem: string | null;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [index, setIndex] = useState(() => Math.max(0, photos.findIndex((p) => p.id === startId)));
@@ -302,7 +350,7 @@ function PhotoViewer({
         </>
       )}
       <figure>
-        {full ? <img key={photo.id} src={full} alt={photo.caption ?? photo.file_name} /> : <div className="viewer-wait">Loading…</div>}
+        {full ? <img key={photo.id} src={full} alt={photo.caption ?? photo.file_name} /> : <div className="viewer-wait">{urlsFailed ? "This photo couldn't be loaded. Close it and try again." : "Loading…"}</div>}
         <figcaption>
           {editing !== null ? (
             <form
@@ -334,11 +382,17 @@ function PhotoViewer({
               </p>
               <small>
                 {fmtDate(photo.created_at)}
+                {fromClient(photo) && " · from the client"}
                 {photo.show_on_website && " · on the website"}
-                {!photo.client_visible && " · staff only"}
+                {!photo.client_visible && " · hidden from client"}
               </small>
               {actions(photo)}
             </>
+          )}
+          {problem && (
+            <p className="notice error" role="alert">
+              {problem}
+            </p>
           )}
         </figcaption>
       </figure>
@@ -361,13 +415,41 @@ function accepts(file: File, accept?: string): boolean {
   });
 }
 
+const KIND_NAMES: Record<string, string> = {
+  "image/jpeg": "JPG",
+  "image/png": "PNG",
+  "image/webp": "WebP",
+  "image/gif": "GIF",
+  ".heic": "HEIC",
+  ".heif": "HEIC",
+  "application/pdf": "PDF",
+  ".pdf": "PDF",
+};
+
+/** What to use when a file is the wrong kind, worded from an <input accept> list: "Use a JPG, PNG, or WebP photo." */
+function whatToUse(accept = ""): string {
+  const rules = accept.split(",").map((r) => r.trim().toLowerCase()).filter(Boolean);
+  const names = [...new Set(rules.map((r) => KIND_NAMES[r]).filter(Boolean))];
+  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")}${names.length > 2 ? "," : ""} or ${names[names.length - 1]}` : names[0];
+  const photosOnly = rules.every((r) => r.startsWith("image/") || r === ".heic" || r === ".heif");
+  if (photosOnly) return names.length ? `Use a ${list} photo.` : "Use a photo (a picture file).";
+  // Only name the kinds when every rule has a plain name; a partial list would mislead.
+  return names.length && rules.every((r) => KIND_NAMES[r]) ? `Use a ${list} file.` : "That kind of file can't be added here.";
+}
+
+// The same limit the upload itself enforces (MAX_FILE_BYTES in src/lib/api.ts).
+const MAX_FILE_BYTES = 50 * 1024 * 1024;
+// Photos are shrunk before they're sent, so only other kinds of file are held to the limit up front.
+const shrunkFirst = (f: File) => ["image/jpeg", "image/png", "image/webp"].includes(f.type) || /^image\/hei[cf]/.test(f.type) || /\.hei[cf]$/i.test(f.name);
+const tooBig = (f: File) => f.size > MAX_FILE_BYTES && !shrunkFirst(f);
+
 const draggingFiles = (e: DragEvent | React.DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
 
 /**
  * A drop target with a button to choose files: drag files onto it, or press the button.
  * With `wholePage`, files can be dropped anywhere on the page or pasted (Ctrl+V), and a miss no
  * longer makes the browser open the file instead. Use at most one of those per page.
- * Dropped files that don't match `accept` are ignored, as the picker would hide them.
+ * Files that don't match `accept` aren't added, and a line under the zone says what to use instead.
  */
 export function DropZone({
   onFiles,
@@ -390,8 +472,13 @@ export function DropZone({
   compact?: boolean;
 }) {
   const [over, setOver] = useState(false);
+  const [wrongKind, setWrongKind] = useState<string | null>(null);
   const take = (list: FileList | File[] | null | undefined) => {
-    const picked = Array.from(list ?? []).filter((f) => accepts(f, accept));
+    const all = Array.from(list ?? []);
+    const picked = all.filter((f) => accepts(f, accept));
+    // Say so when something is the wrong kind of file, rather than quietly leaving it out.
+    const skipped = all.length - picked.length;
+    setWrongKind(skipped ? `${picked.length ? `${plural(skipped, "file")} left out. ` : ""}${whatToUse(accept)}` : null);
     if (picked.length) onFiles(multiple ? picked : picked.slice(0, 1));
   };
   // Kept in a ref so the page-wide listeners below always call the latest version.
@@ -464,33 +551,40 @@ export function DropZone({
       };
 
   return (
-    <div className={`drop-zone${over ? " over" : ""}${disabled ? " disabled" : ""}${compact ? " compact" : ""}`} {...ownHandlers}>
-      {wholePage && over && (
-        <div className="drop-overlay" aria-hidden="true">
-          <div>
-            <Icon name="upload" size={40} />
-            <strong>Drop to add</strong>
+    <>
+      <div className={`drop-zone${over ? " over" : ""}${disabled ? " disabled" : ""}${compact ? " compact" : ""}`} {...ownHandlers}>
+        {wholePage && over && (
+          <div className="drop-overlay" aria-hidden="true">
+            <div>
+              <Icon name="upload" size={40} />
+              <strong>Drop to add</strong>
+            </div>
           </div>
-        </div>
+        )}
+        {!compact && <Icon name="upload" size={26} />}
+        <p className="drop-hint">{hint ?? (multiple ? "Drag and drop files here, or" : "Drag and drop a file here, or")}</p>
+        <label className={`btn${disabled ? " disabled" : ""}`}>
+          {label}
+          <input
+            type="file"
+            className="sr-only"
+            multiple={multiple}
+            accept={accept}
+            disabled={disabled}
+            onChange={(e) => {
+              take(e.target.files);
+              e.target.value = "";
+            }}
+          />
+        </label>
+        {wholePage && !compact && <p className="drop-hint small">You can drop anywhere on this page, or paste a copied photo.</p>}
+      </div>
+      {wrongKind && (
+        <p className="notice error small" role="alert">
+          {wrongKind}
+        </p>
       )}
-      {!compact && <Icon name="upload" size={26} />}
-      <p className="drop-hint">{hint ?? (multiple ? "Drag and drop files here, or" : "Drag and drop a file here, or")}</p>
-      <label className={`btn${disabled ? " disabled" : ""}`}>
-        {label}
-        <input
-          type="file"
-          className="sr-only"
-          multiple={multiple}
-          accept={accept}
-          disabled={disabled}
-          onChange={(e) => {
-            take(e.target.files);
-            e.target.value = "";
-          }}
-        />
-      </label>
-      {wholePage && !compact && <p className="drop-hint small">You can drop anywhere on this page, or paste a copied photo.</p>}
-    </div>
+    </>
   );
 }
 
@@ -504,6 +598,7 @@ function FilePreview({ file, onRemove, disabled }: { file: File; onRemove: () =>
     setUrl(u);
     return () => URL.revokeObjectURL(u);
   }, [file]);
+  const big = tooBig(file);
   return (
     <li>
       {url && !broken ? (
@@ -516,7 +611,8 @@ function FilePreview({ file, onRemove, disabled }: { file: File; onRemove: () =>
       <span className="file-name" title={file.name}>
         {file.name}
       </span>
-      <small className="muted">{formatBytes(file.size) || "0 KB"}</small>
+      {/* "overdue" is the portal's bold red text. */}
+      {big ? <small className="overdue">Too big (over 50 MB)</small> : <small className="muted">{formatBytes(file.size) || "0 KB"}</small>}
       {!disabled && (
         <button type="button" className="file-remove" aria-label={`Remove ${file.name}`} onClick={onRemove}>
           <Icon name="close" size={14} />
@@ -545,6 +641,9 @@ export function FilePicker({
 }) {
   const same = (a: File, b: File) => a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
   const total = files.reduce((sum, f) => sum + f.size, 0);
+  const oversize = files.filter(tooBig).length;
+  // Clients are told where to send what won't fit; the owner doesn't need telling.
+  const { isStaff } = useAuth();
   return (
     <div className="file-picker">
       <DropZone
@@ -556,10 +655,12 @@ export function FilePicker({
         compact={files.length > 0}
         onFiles={(added) => onChange([...files, ...added.filter((a) => !files.some((f) => same(a, f)))])}
       />
+      <span className="hint">Up to 50 MB each. Videos are usually too big{isStaff ? "." : "; text or email those to us."}</span>
       {files.length > 0 && (
         <>
           <p className="picked-summary" aria-live="polite">
             <strong>{plural(files.length, "file")} ready</strong> <span className="muted">· {formatBytes(total) || "0 KB"}</span>
+            {oversize > 0 && <span className="overdue">{oversize === 1 ? "1 is" : `${oversize} are`} too big to upload</span>}
             {!disabled && files.length > 1 && (
               <button type="button" className="link-btn small" onClick={() => onChange([])}>
                 Clear all
@@ -582,9 +683,10 @@ export function UploadBar({ progress }: { progress: UploadProgress | null }) {
   if (!progress) return null;
   const pct = Math.round(progress.fraction * 100);
   return (
-    <div className="upload-bar" role="status">
+    <div className="upload-bar">
       <div className="upload-bar-head">
-        <span>
+        {/* Only this line is read out as it changes; the percentage moves too often to announce. */}
+        <span role="status">
           Uploading {Math.min(progress.done + 1, progress.total)} of {progress.total}…
         </span>
         <span>{pct}%</span>

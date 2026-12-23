@@ -1,10 +1,10 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as api from "../../lib/api";
 import { useAuth } from "../auth";
 import { byId, fmtDate, isPast, relativeDay, useDocuments, useProjects, useSignedUrls } from "../hooks";
-import { DocList, Empty, ErrorNote, FilePicker, Icon, Loading, StatusBadge, UploadBar, UploadFailures, useConfirm, useToast } from "../components/ui";
+import { DocList, Empty, ErrorNote, FilePicker, Icon, LoadError, Loading, StatusBadge, UploadBar, UploadFailures, useConfirm, useToast } from "../components/ui";
 
 export function SelectionDetail() {
   const { id = "" } = useParams();
@@ -27,6 +27,22 @@ export function SelectionDetail() {
   const [needChoice, setNeedChoice] = useState(false);
   const toast = useToast();
   const ask = useConfirm();
+
+  // When we've sent a selection back for changes, start the form from the client's earlier answer.
+  // Otherwise the form opens blank, and sending just a new note would wipe the option they picked.
+  // Done once per selection and status, so a refresh in the background never replaces what they're typing.
+  const seededFor = useRef("");
+  useEffect(() => {
+    const s = sel.data;
+    if (!s) return;
+    const key = `${s.id}:${s.status}`;
+    if (seededFor.current === key) return;
+    seededFor.current = key;
+    if (s.status !== "revision_requested") return;
+    // Only an option that's still on offer can be picked again.
+    setOptionId(s.selection_options.some((o) => o.id === s.chosen_option_id) ? s.chosen_option_id : null);
+    setNote(s.client_note ?? "");
+  }, [sel.data]);
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["selection", id] });
@@ -51,37 +67,60 @@ export function SelectionDetail() {
   const decide = useMutation({
     mutationFn: (approve: boolean) => api.decideSelection(id, approve, staffNote),
     onSuccess: (_, approve) => {
-      toast(approve ? "Approved. The client has been emailed." : "Sent back to the client with your note.");
+      toast(approve ? "Approved. The client has been emailed." : staffNote.trim() ? "Sent back to the client with your note." : "Sent back to the client.");
       invalidate();
     },
   });
-  const removeDoc = useMutation({ mutationFn: api.deleteDocument, onSuccess: invalidate });
+  const removeDoc = useMutation({
+    mutationFn: api.deleteDocument,
+    onError: (err) => toast(`That file wasn't deleted. ${err instanceof Error ? err.message : "Please try again."}`, "error"),
+    // Refresh the list either way: a delete that fails partway can still have taken the file off the list.
+    onSettled: invalidate,
+  });
+
+  // Closing or reloading the tab with files picked but not sent yet (or still sending) asks first.
+  const unsent = files.length > 0 || submit.isPending;
+  useEffect(() => {
+    if (!unsent) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsent]);
 
   const back = (
     <Link to={isStaff ? `/admin/projects/${sel.data?.project_id ?? ""}?tab=selections` : "/selections"} className="back-link">
       <Icon name="left" size={16} /> {isStaff ? project?.name ?? "Project" : "All selections"}
     </Link>
   );
-  if (sel.isLoading) {
-    return (
-      <div className="page narrow">
-        <Loading rows={5} />
-      </div>
-    );
-  }
   if (!sel.data) {
+    if (!sel.isError) {
+      return (
+        <div className="page narrow">
+          <Loading rows={5} />
+        </div>
+      );
+    }
+    // Asking for a selection that's gone (or someone else's) also comes back as an error, so tell
+    // the two apart by the message: "doesn't exist" only for those, "couldn't load" for anything else.
+    const gone = /single JSON object|JSON object requested|not found|invalid input syntax/i.test(sel.error instanceof Error ? sel.error.message : "");
     return (
       <div className="page narrow">
         <Link to={isStaff ? "/admin/selections" : "/selections"} className="back-link">
           <Icon name="left" size={16} /> All selections
         </Link>
-        <Empty icon="list">This selection doesn't exist any more, or isn't yours to see.</Empty>
+        {gone ? (
+          <Empty icon="list">This selection doesn't exist any more, or isn't yours to see.</Empty>
+        ) : (
+          <LoadError what="this selection" onRetry={() => sel.refetch()} />
+        )}
       </div>
     );
   }
   const s = sel.data;
   const canRespond = !isStaff && (s.status === "requested" || s.status === "revision_requested");
   const chosen = s.selection_options.find((o) => o.id === s.chosen_option_id);
+  // Past its due date and still waiting on the client.
+  const late = isPast(s.due_date) && s.status !== "submitted";
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -99,8 +138,15 @@ export function SelectionDetail() {
         <StatusBadge status={s.status} />
       </div>
       {s.due_date && s.status !== "approved" && (
-        <p className={isPast(s.due_date) && s.status !== "submitted" ? "overdue" : "muted"}>
-          {isStaff ? "Due" : "Please respond by"} {fmtDate(s.due_date)} ({relativeDay(s.due_date)})
+        <p className={late ? "overdue" : "muted"}>
+          {/* Clients get lateness in words, not just red text; once they've answered, only the date. */}
+          {isStaff
+            ? `Due ${fmtDate(s.due_date)} (${relativeDay(s.due_date)})`
+            : s.status === "submitted"
+              ? `Due ${fmtDate(s.due_date)}`
+              : late
+                ? `This was due ${fmtDate(s.due_date)}. Please respond as soon as you can.`
+                : `Please respond by ${fmtDate(s.due_date)} (${relativeDay(s.due_date)})`}
         </p>
       )}
       {s.instructions && <p className="pre">{s.instructions}</p>}
@@ -109,6 +155,9 @@ export function SelectionDetail() {
         <p className="notice warn">
           <strong>Note from First Choice Homes:</strong> {s.staff_note}
         </p>
+      )}
+      {canRespond && s.status === "revision_requested" && (chosen || s.client_note) && (
+        <p className="muted">Your earlier answer is filled in below. Change what you need and send it again.</p>
       )}
       {s.status === "submitted" && !isStaff && (
         <p className="notice info">Thanks! We have your selection and will review it soon. You'll get an email when we do.</p>
@@ -124,12 +173,15 @@ export function SelectionDetail() {
           <div className="options" role={canRespond ? "radiogroup" : undefined} aria-label={canRespond ? "Options to choose from" : undefined}>
             {s.selection_options.map((o) => {
               const selected = canRespond ? optionId === o.id : s.chosen_option_id === o.id;
+              // A label only while there's a radio button inside it to pick; otherwise a plain box.
+              const Box = canRespond ? "label" : "div";
               return (
-                <label key={o.id} className={`option ${selected ? "selected" : ""} ${canRespond ? "" : "readonly"}`}>
+                <Box key={o.id} className={`option ${selected ? "selected" : ""} ${canRespond ? "" : "readonly"}`}>
                   {canRespond && (
                     <input type="radio" name="option" checked={optionId === o.id} onChange={() => (setOptionId(o.id), setNeedChoice(false))} />
                   )}
-                  {o.image_path && optionImages.data?.[o.image_path] && <img src={optionImages.data[o.image_path]} alt={o.label} />}
+                  {/* The name is right below the picture, so the picture needs no description of its own. */}
+                  {o.image_path && optionImages.data?.[o.image_path] && <img src={optionImages.data[o.image_path]} alt="" />}
                   <strong>{o.label}</strong>
                   {o.description && <small>{o.description}</small>}
                   {!canRespond && selected && (
@@ -137,7 +189,7 @@ export function SelectionDetail() {
                       <Icon name="check" size={14} /> Chosen
                     </span>
                   )}
-                </label>
+                </Box>
               );
             })}
           </div>
@@ -168,6 +220,9 @@ export function SelectionDetail() {
               </button>
             )}
             {submit.error instanceof api.UploadsFailed ? <UploadFailures failed={submit.error.failed} /> : <ErrorNote error={submit.error} />}
+            <p className="muted small" style={{ marginTop: 12 }}>
+              After you send this we'll review it. Changed your mind afterwards? Call us at <a href="tel:+13606732926">(360) 673-2926</a>.
+            </p>
           </div>
         ) : (
           (s.client_note || chosen) && (
@@ -181,6 +236,7 @@ export function SelectionDetail() {
         )}
       </form>
 
+      {!docs.data && docs.isError && <LoadError what="the files for this selection" onRetry={() => docs.refetch()} />}
       {(docs.data?.length ?? 0) > 0 && (
         <section className="card">
           <h2>Uploaded files</h2>

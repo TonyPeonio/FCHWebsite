@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import * as api from "../lib/api";
 import type { CalEvent, CalendarProject } from "../lib/types";
 
@@ -21,6 +21,9 @@ export const useSignedUrls = (bucket: "project-files" | "quote-uploads", paths: 
     queryFn: () => api.signedUrls(bucket, paths),
     enabled: paths.length > 0,
     staleTime: 45 * 60_000,
+    // Adding or deleting one file asks for a fresh set of links; keep showing the ones already
+    // issued meanwhile, so every thumbnail doesn't blank and reload.
+    placeholderData: keepPreviousData,
   });
 
 export function byId<T extends { id: string }>(rows: T[] | undefined): Record<string, T> {
@@ -51,6 +54,11 @@ export function fmtEventWhen(ev: CalEvent) {
   const s = new Date(ev.starts_at);
   const day = s.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
   const time = s.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  // An event that ends later the same day shows when it's over too: "Thu, Dec 24, 8:00 AM – 9:30 AM".
+  const e = ev.ends_at ? new Date(ev.ends_at) : null;
+  if (e && e > s && e.toDateString() === s.toDateString()) {
+    return `${day}, ${time} – ${e.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
+  }
   return `${day}, ${time}`;
 }
 
@@ -71,7 +79,30 @@ export function upcoming(events: CalEvent[] | undefined, limit = 5) {
 
 export function projectColor(ev: CalEvent, projects: Record<string, CalendarProject>) {
   const first = ev.event_projects[0];
-  return first ? projects[first.project_id]?.color ?? "#778899" : "#999999";
+  // The grey for "no project" is dark enough for white text to be read on it.
+  return first ? projects[first.project_id]?.color ?? "#778899" : "#6b7280";
+}
+
+/** How bright a colour like "#d4a017" is, from 0 (black) to 1 (white), the way contrast rules measure it. */
+function luminance(hex: string) {
+  const h = hex.trim().replace(/^#/, "");
+  const full = h.length === 3 ? [...h].map((c) => c + c).join("") : h;
+  if (!/^[0-9a-f]{6}$/i.test(full)) return 0; // not a colour we can read: treat as dark, so text stays white
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const c = parseInt(full.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+const DARK_TEXT = "#1c2026";
+
+/** The text colour that's easier to read on a background colour: white, or near-black on light colours like gold. */
+export function textOn(background: string) {
+  const bg = luminance(background);
+  const withWhite = 1.05 / (bg + 0.05);
+  const withDark = (bg + 0.05) / (luminance(DARK_TEXT) + 0.05);
+  return withDark > withWhite ? DARK_TEXT : "#ffffff";
 }
 
 export function formatBytes(n: number | null) {
