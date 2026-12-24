@@ -21,6 +21,9 @@ export const useSignedUrls = (bucket: "project-files" | "quote-uploads", paths: 
     queryFn: () => api.signedUrls(bucket, paths),
     enabled: paths.length > 0,
     staleTime: 45 * 60_000,
+    // The links last an hour. A page left open (a photo list on a job-site tablet, say) gets new
+    // ones before then, rather than photos that stop loading until the page is reopened.
+    refetchInterval: 45 * 60_000,
     // Adding or deleting one file asks for a fresh set of links; keep showing the ones already
     // issued meanwhile, so every thumbnail doesn't blank and reload.
     placeholderData: keepPreviousData,

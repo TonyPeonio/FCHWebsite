@@ -2,6 +2,7 @@
 // table; the public page (src/site/main.js) swaps these into index.html, whose own text matches the
 // defaults below and shows until the saved content loads (or if it can't).
 
+
 export const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 
 export type SitePhoto = "hero" | "legacy" | "welcome";
@@ -32,7 +33,7 @@ export interface SiteContent {
   phone: string;
   email: string;
   address: string;
-  /** Opening hours Monday to Sunday, e.g. "09:00 am – 05:00 pm" or "Closed". */
+  /** Hours Monday to Sunday, e.g. "By Appointment Only", "09:00 am – 05:00 pm" or "Closed". */
   hours: string[];
   /** Shown in order; an empty list hides the reviews section. */
   reviews: Review[];
@@ -63,7 +64,9 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
   phone: "(360) 673-2926",
   email: "firstchoicehomesllc@yahoo.com",
   address: "175 N First St Ste A, Kalama, WA, USA",
-  hours: ["09:00 am – 05:00 pm", "09:00 am – 05:00 pm", "09:00 am – 05:00 pm", "09:00 am – 05:00 pm", "09:00 am – 05:00 pm", "Closed", "Closed"],
+  // The office sees people by appointment. While no day has set times, the website shows this
+  // as a single line rather than a day-by-day table (see showHours in src/site/main.js).
+  hours: ["By Appointment Only", "By Appointment Only", "By Appointment Only", "By Appointment Only", "By Appointment Only", "By Appointment Only", "By Appointment Only"],
   reviews: [
     {
       title: "Home Renovation",

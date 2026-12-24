@@ -72,7 +72,9 @@ serve(async (req) => {
       await requireOwner();
       if (typeof body.projectId !== "string" || !UUID.test(body.projectId)) throw new HttpError(400, "Invalid project");
       // Only once the project itself is deleted, so a slip can't empty a live project's files.
-      const { data } = await adminClient().from("projects").select("id").eq("id", body.projectId).maybeSingle();
+      // (And if the lookup itself fails, nothing is deleted: "couldn't check" isn't "it's gone".)
+      const { data, error } = await adminClient().from("projects").select("id").eq("id", body.projectId).maybeSingle();
+      if (error) throw error;
       if (data) throw new HttpError(409, "Delete the project first");
       await remove("project-files", (await list("project-files", `${body.projectId}/`)).map((o) => o.path));
       return json({});

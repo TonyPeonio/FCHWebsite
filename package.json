@@ -11,6 +11,7 @@
     "db:reset": "supabase db reset",
     "db:test": "supabase test db",
     "test:import": "node --no-warnings --import ./tests/import-engine/register.mjs tests/import-engine/run.mjs",
+    "test:assistant": "node --no-warnings --import ./tests/assistant/register.mjs tests/assistant/run.mjs",
     "functions": "supabase functions serve",
     "dev:demo": "vite --config vite.demo.config.ts --port 5174"
   },

@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as api from "../../../lib/api";
 import type { CalEvent, CalendarProject } from "../../../lib/types";
@@ -228,6 +229,15 @@ export function MasterCalendar() {
   // Staff can view the calendar; only owners can change it.
   const { isOwner } = useAuth();
   const toast = useToast();
+  // "Add to the calendar" on the home page lands here with a new event already open.
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    if (!params.has("new")) return;
+    if (isOwner) setEditing(draftFrom(null));
+    const rest = new URLSearchParams(params);
+    rest.delete("new");
+    setParams(rest, { replace: true });
+  }, [params, setParams, isOwner]);
 
   const move = useMutation({
     // `ev` is the event with its new times already filled in (see onMove below).

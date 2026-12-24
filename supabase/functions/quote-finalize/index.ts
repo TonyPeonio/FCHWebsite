@@ -3,7 +3,7 @@
 // confirmation to the client.
 import { adminClient, env, escapeHtml, HttpError, json, serve } from "../_shared/util.ts";
 import { layout, sendMail } from "../_shared/mail.ts";
-import { list, presign, remove } from "../_shared/r2.ts";
+import { list, move, presign, remove } from "../_shared/r2.ts";
 
 const LINK_TTL_SECONDS = 60 * 60 * 24 * 7;
 const MAX_FILE_BYTES = 50 * 1024 * 1024; // upload links can't enforce a size, so it's checked here
@@ -26,14 +26,35 @@ serve(async (req) => {
   // Keep only files that actually finished uploading, and delete anything too big or unexpected.
   const stored = await list("quote-uploads", `${quoteId}/`);
   const keep = stored.filter((o) => o.size <= MAX_FILE_BYTES && quote.file_paths.includes(o.path)).map((o) => o.path);
-  await remove("quote-uploads", stored.map((o) => o.path).filter((p) => !keep.includes(p)));
-  const paths: string[] = quote.file_paths.filter((p: string) => keep.includes(p));
+  const arrived: string[] = quote.file_paths.filter((p: string) => keep.includes(p));
+  // The kept files move to a folder the upload links don't reach. Those links work for an hour,
+  // and until now could still replace a file (with anything, of any size) after it had been
+  // checked here and the office had been sent its link.
+  const kept = (p: string) => `sent/${p}`;
 
-  const { error } = await db
+  // Only one request gets to send an inquiry: asking twice at once used to email everyone twice.
+  const { data: claimed, error } = await db
     .from("quote_requests")
-    .update({ status: "new", file_paths: paths, submitted_at: new Date().toISOString() })
-    .eq("id", quoteId);
+    .update({ status: "new", file_paths: arrived.map(kept), submitted_at: new Date().toISOString() })
+    .eq("id", quoteId)
+    .eq("status", "draft")
+    .select("id");
   if (error) throw error;
+  if (!claimed?.length) throw new HttpError(404, "Inquiry not found or already submitted");
+
+  const paths: string[] = [];
+  for (const p of arrived) {
+    try {
+      await move("quote-uploads", p, kept(p));
+      paths.push(kept(p));
+    } catch (err) {
+      // Better a file where it was than a link to nothing.
+      console.error("Couldn't move an inquiry file", err);
+      paths.push(p);
+    }
+  }
+  if (paths.some((p, i) => p !== kept(arrived[i]))) await db.from("quote_requests").update({ file_paths: paths }).eq("id", quoteId);
+  await remove("quote-uploads", stored.map((o) => o.path).filter((p) => !keep.includes(p)));
 
   const links: { name: string; url: string }[] = [];
   for (const path of paths) {

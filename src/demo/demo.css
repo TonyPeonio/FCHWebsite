@@ -43,3 +43,10 @@ body:has(.save-bar) .demo-tag { bottom: 96px; }
   .tour-card { left: 16px; right: 16px; bottom: 12px; width: auto; padding: 12px 14px; }
   .tour-card p { font-size: .88rem; }
 }
+
+/* On a phone the portal has a tab bar along the bottom: the tag and the tour card sit above it. */
+@media (max-width: 760px) {
+  body:has(.tabbar) .demo-tag { bottom: 70px; }
+  body:has(.tabbar):has(.save-bar) .demo-tag { bottom: 160px; }
+  body:has(.tabbar) .tour-card { bottom: 70px; }
+}

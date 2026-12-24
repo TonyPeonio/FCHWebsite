@@ -106,8 +106,10 @@ export function Website() {
 
   const save = useMutation({
     mutationFn: async (d: SiteContent) => {
-      // Photos are saved as soon as they're uploaded, so keep whatever is saved for them now.
-      const content = { ...d, photos: saved.data?.photos ?? {} };
+      // Photos are saved as soon as they're uploaded, so keep whatever is saved for them now: read
+      // fresh, as a photo swapped a moment ago (or still uploading when this page last looked)
+      // would otherwise be put back to a file that's since been deleted.
+      const content = { ...d, photos: (await api.fetchSiteContent()).photos };
       await api.saveSiteContent(content);
       return content;
     },
@@ -168,6 +170,10 @@ export function Website() {
       >
         <section className="card" id="hours">
           <h2>Hours</h2>
+          <p className="muted small">
+            While every day says the same thing (like "By Appointment Only"), the website shows it as one line. Type set times for a day, like "09:00 am – 05:00
+            pm", and it shows each day instead.
+          </p>
           <div className="hours-grid">
             {DAYS.map((day, i) => (
               <label key={day}>
@@ -176,7 +182,7 @@ export function Website() {
                   required
                   maxLength={60}
                   value={draft.hours[i]}
-                  placeholder="e.g. 09:00 am – 05:00 pm, or Closed"
+                  placeholder="e.g. By Appointment Only, 09:00 am – 05:00 pm, or Closed"
                   onChange={(e) => set({ hours: draft.hours.map((h, j) => (j === i ? e.target.value : h)) })}
                 />
               </label>
@@ -385,18 +391,21 @@ function PhotoSlot({ slot }: { slot: SitePhoto }) {
 
   const change = useMutation({
     mutationFn: async (file: File | null) => {
-      const latest = await api.fetchSiteContent(); // never overwrite text saved meanwhile
       const path = file ? await api.uploadSitePhoto(file) : null;
-      const photos = { ...latest.photos };
-      if (path) photos[slot] = path;
-      else delete photos[slot];
+      let old: string | undefined;
       try {
+        // Read after the upload, which can take a while: text saved in the meantime must not be
+        // written over with what was there before.
+        const latest = await api.fetchSiteContent();
+        old = latest.photos[slot];
+        const photos = { ...latest.photos };
+        if (path) photos[slot] = path;
+        else delete photos[slot];
         await api.saveSiteContent({ ...latest, photos });
       } catch (err) {
         if (path) await api.removeSitePhoto(path);
         throw err;
       }
-      const old = latest.photos[slot];
       if (old && old !== path) await api.removeSitePhoto(old);
     },
     onSuccess: (_, file) => toast(file ? "Photo replaced. The website shows it within about a minute." : "Back to the original photo."),

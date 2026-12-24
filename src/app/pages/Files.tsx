@@ -145,7 +145,7 @@ export function Files() {
             <h2>
               {DOC_KIND_LABEL[kind]} <small className="muted">({group.length})</small>
             </h2>
-            <DocList docs={group} onDelete={(d) => remove.mutate(d)} canDelete={(d) => d.uploaded_by === session?.user.id} />
+            <DocList docs={group} onDelete={(d) => remove.mutate(d)} canDelete={(d) => d.uploaded_by === session?.user.id && !d.selection_id} />
           </section>
         );
       })}

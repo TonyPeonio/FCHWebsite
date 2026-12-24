@@ -346,7 +346,7 @@ function PhotoViewer({
       className="viewer"
       aria-label="Photo viewer"
       onClose={onClose}
-      onClick={(e) => e.target === ref.current && onClose()}
+      onClick={(e) => e.target === ref.current && ref.current.close()}
       onKeyDown={(e) => {
         if (editing !== null) return;
         if (e.key === "ArrowLeft") go(-1);
@@ -368,7 +368,7 @@ function PhotoViewer({
             <Icon name="external" size={16} /> Full size
           </a>
         )}
-        <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}>
+        <button type="button" className="icon-btn" aria-label="Close" onClick={() => ref.current?.close()}>
           <Icon name="close" size={24} />
         </button>
       </div>
@@ -519,7 +519,18 @@ export function DropZone({
   takeRef.current = take;
 
   useEffect(() => {
-    if (!wholePage || disabled) return;
+    if (!wholePage) return;
+    if (disabled) {
+      // Not taking files just now (an upload is under way), but a file dropped on the page still
+      // mustn't make the browser open it: that would leave the portal and end the upload.
+      const ignore = (e: DragEvent) => draggingFiles(e) && e.preventDefault();
+      window.addEventListener("dragover", ignore);
+      window.addEventListener("drop", ignore);
+      return () => {
+        window.removeEventListener("dragover", ignore);
+        window.removeEventListener("drop", ignore);
+      };
+    }
     let depth = 0;
     const enter = (e: DragEvent) => {
       if (!draggingFiles(e)) return;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as api from "../../lib/api";
 import { useAuth } from "../auth";
@@ -27,6 +27,7 @@ export function SelectionDetail() {
   const [needChoice, setNeedChoice] = useState(false);
   const toast = useToast();
   const ask = useConfirm();
+  const navigate = useNavigate();
 
   // When we've sent a selection back for changes, start the form from the client's earlier answer.
   // Otherwise the form opens blank, and sending just a new note would wipe the option they picked.
@@ -38,11 +39,23 @@ export function SelectionDetail() {
     const key = `${s.id}:${s.status}`;
     if (seededFor.current === key) return;
     seededFor.current = key;
-    if (s.status !== "revision_requested") return;
-    // Only an option that's still on offer can be picked again.
-    setOptionId(s.selection_options.some((o) => o.id === s.chosen_option_id) ? s.chosen_option_id : null);
-    setNote(s.client_note ?? "");
+    const onOffer = (optionId: string | null) => (s.selection_options.some((o) => o.id === optionId) ? optionId : null);
+    if (s.status === "revision_requested") {
+      // Only an option that's still on offer can be picked again.
+      setOptionId(onOffer(s.chosen_option_id));
+      setNote(s.client_note ?? "");
+    }
+    // An answer they'd started and left (to look at their photos, say) comes back as they left it.
+    const started = unsentAnswer.read(key);
+    if (started) {
+      setNote(started.note);
+      if (onOffer(started.optionId)) setOptionId(started.optionId);
+    }
   }, [sel.data]);
+  // ...and it's kept as they go, until it's sent. (Picked files can't be kept this way.)
+  useEffect(() => {
+    if (seededFor.current && !isStaff) unsentAnswer.write(seededFor.current, { note, optionId });
+  }, [note, optionId, isStaff]);
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["selection", id] });
@@ -54,12 +67,15 @@ export function SelectionDetail() {
     mutationFn: () => api.submitSelection(sel.data!, note, optionId, files, setProgress),
     onSuccess: () => {
       setFiles([]);
+      unsentAnswer.write(seededFor.current, { note: "", optionId: null });
       toast("Sent! We'll review your selection and let you know.");
       invalidate();
     },
     onError: (err) => {
       // Files that did upload are saved already; keep only the ones that still need sending.
       if (err instanceof api.UploadsFailed) setFiles(err.failed.map((f) => f.file));
+      // Every file arrived but the answer itself didn't go: trying again mustn't attach them twice.
+      if (err instanceof api.NotSent) setFiles([]);
       invalidate();
     },
     onSettled: () => setProgress(null),
@@ -70,6 +86,16 @@ export function SelectionDetail() {
       toast(approve ? "Approved. The client has been emailed." : staffNote.trim() ? "Sent back to the client with your note." : "Sent back to the client.");
       invalidate();
     },
+  });
+  const remove = useMutation({
+    mutationFn: () => api.deleteSelection(id),
+    onSuccess: () => {
+      toast("Selection deleted.");
+      navigate(`/admin/projects/${sel.data?.project_id ?? ""}?tab=selections`, { replace: true });
+      qc.invalidateQueries({ queryKey: ["selections"] });
+      qc.invalidateQueries({ queryKey: ["documents"] });
+    },
+    onError: (err) => toast(`The selection wasn't deleted. ${err instanceof Error ? err.message : "Please try again."}`, "error"),
   });
   const removeDoc = useMutation({
     mutationFn: api.deleteDocument,
@@ -273,6 +299,45 @@ export function SelectionDetail() {
           <ErrorNote error={decide.error} />
         </section>
       )}
+
+      {isOwner && (
+        <p className="page-end">
+          <button
+            type="button"
+            className="link-btn small danger"
+            disabled={remove.isPending}
+            onClick={async () =>
+              (await ask({
+                text: `Delete "${s.title}"? Its options and anything the client answered or attached go with it. The client isn't emailed.`,
+                action: "Delete",
+                danger: true,
+              })) && remove.mutate()
+            }
+          >
+            {remove.isPending ? "Deleting…" : "Delete this selection"}
+          </button>
+        </p>
+      )}
     </div>
   );
 }
+
+/** A client's answer in progress (their note and chosen option), kept for this visit to the portal. */
+const unsentAnswer = {
+  read(key: string): { note: string; optionId: string | null } | null {
+    try {
+      const kept = JSON.parse(sessionStorage.getItem(`fch-answer:${key}`) ?? "null");
+      return kept && typeof kept.note === "string" ? { note: kept.note, optionId: typeof kept.optionId === "string" ? kept.optionId : null } : null;
+    } catch {
+      return null;
+    }
+  },
+  write(key: string, answer: { note: string; optionId: string | null }) {
+    try {
+      if (answer.note || answer.optionId) sessionStorage.setItem(`fch-answer:${key}`, JSON.stringify(answer));
+      else sessionStorage.removeItem(`fch-answer:${key}`);
+    } catch {
+      // Private browsing with storage turned off: the answer just isn't kept.
+    }
+  },
+};

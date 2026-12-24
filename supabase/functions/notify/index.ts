@@ -1,7 +1,7 @@
 // Sends selection-related emails. Called by the portal right after an action succeeds.
 // The selection is read *as the caller* (RLS applies) and the email type must match the
 // selection's current status, so this can't be used to send arbitrary email.
-import { adminClient, callerClient, callerIs, env, escapeHtml, HttpError, json, serve } from "../_shared/util.ts";
+import { adminClient, callerClient, callerIs, env, escapeHtml, HttpError, json, serve, withinEmailLimit } from "../_shared/util.ts";
 import { layout, sendMail } from "../_shared/mail.ts";
 
 type NotifyType = "selection_requested" | "selection_submitted" | "selection_decided";
@@ -16,7 +16,7 @@ serve(async (req) => {
   if (req.method !== "POST") throw new HttpError(405, "Method not allowed");
   const { client } = await callerClient(req);
   const { type, selectionId } = (await req.json().catch(() => ({}))) as { type: NotifyType; selectionId: string };
-  if (!(type in expectedStatus) || typeof selectionId !== "string") throw new HttpError(400, "Invalid request");
+  if (typeof type !== "string" || !Object.hasOwn(expectedStatus, type) || typeof selectionId !== "string") throw new HttpError(400, "Invalid request");
 
   const { data: sel } = await client
     .from("selections")
@@ -36,6 +36,10 @@ serve(async (req) => {
   const link = `${env.siteUrl}/app/#/selections/${sel.id}`;
 
   if (type === "selection_submitted") {
+    // A client can call this as often as they like while the selection is waiting for review, so
+    // the office hears about one selection a few times an hour at most (a client can send a choice,
+    // be asked for changes and send it again; they can't flood the inbox).
+    if (!(await withinEmailLimit(db, "selection_submitted", sel.id, 3, 60))) return json({ ok: true });
     const { data: owners } = await db.from("profiles").select("email").eq("role", "owner");
     const to = [...new Set([env.officeEmail, ...(owners ?? []).map((o) => o.email)])];
     await sendMail({

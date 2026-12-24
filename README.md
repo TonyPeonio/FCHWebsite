@@ -61,6 +61,7 @@ supabase/migrations/       Database schema + security rules
 supabase/functions/        Edge functions (Deno / TypeScript)
 supabase/tests/            Security tests (pgTAP)
 tests/import-engine/       Tests for the photo import's sending code (npm run test:import)
+tests/assistant/           Tests for the voice assistant's groundwork (npm run test:assistant)
 supabase/seed.sql          Local test data
 .github/workflows/         Build + deploy to GitHub Pages
 ```
@@ -207,7 +208,7 @@ already copied, so it's safe to run again; it never deletes anything from Supaba
   `index.html` are what Google and link previews show; `share.jpg` (1200×630) is the preview
   picture. `public/robots.txt` and `public/sitemap.xml` point search engines at the home page, and
   `public/404.html` is the page GitHub Pages shows for an address that doesn't exist. The business
-  details in the `application/ld+json` block (address, phone, hours) are for search engines and
+  details in the `application/ld+json` block (address, phone) are for search engines (hours are left out of it on purpose) and
   don't follow the portal's Website page, so update them by hand if those change.
 - **Our Work photos** come from the portal, not from files in this repo:
   1. Upload photos on the project's *Photos & files* tab (works from a phone).
@@ -234,6 +235,52 @@ A few more habits the portal keeps, all in that same file:
   end of `src/app/app.css`); new small controls should use the existing button classes to get this.
 - The website's phone menu button sits before the links in `index.html` (and is drawn at the far
   right by CSS) so the Tab key moves from the button straight into the menu.
+
+## Voice assistant (groundwork only, not switched on)
+
+The pieces for "say it and the portal does it" are built and tested, but **no screen uses them**:
+there is no microphone button anywhere, and nothing changes for anyone until one is added. Without
+a key the server function answers "The assistant isn't set up yet."
+
+How it works, end to end:
+
+1. The owner taps a microphone and speaks ("put the framing inspection for Hartley on Friday at 9").
+   The browser turns speech into words (`src/app/assistant/speech.ts`): free, built into Chrome,
+   Edge and Safari, not Firefox. The phone keyboard's own microphone works everywhere as a fallback.
+2. The words go to the `assistant` function (`supabase/functions/assistant`), owner only. It shows
+   an AI model the names and dates it needs (projects, the next four months of the calendar, open
+   selections) and gets back a list of proposed actions. **The function can't change anything**; it
+   only reads and proposes. No emails, phone numbers, addresses, client notes or inquiry details
+   are sent to the AI service.
+3. The portal checks every proposed action against the real data (`src/app/assistant/actions.ts`):
+   ids must exist, dates must be real, and anything that doesn't check out is shown as "can't do"
+   with the reason. Each action becomes one plain sentence, with a flag when someone will be emailed.
+4. Only when she confirms does the portal carry the plan out, through the same calls the screens
+   use, so the database's own permission rules apply as always.
+
+What it can do: add to the calendar, move a calendar entry, ask clients to choose something,
+approve a selection or send it back, change a project's status, invite a client, open a page, and
+answer quick questions ("what's waiting on me?"). It cannot delete anything, by design.
+
+To switch it on later:
+
+1. Get an API key. **A ChatGPT (or Claude) subscription doesn't include one**; a key comes from a
+   separate developer account that bills by use: platform.openai.com for OpenAI, or
+   platform.claude.com for Anthropic. Either works; the function uses whichever key it finds.
+2. `npx supabase secrets set OPENAI_API_KEY=...` (or `ANTHROPIC_API_KEY=...`). If both are set,
+   `ASSISTANT_PROVIDER=openai` or `anthropic` picks one. `ASSISTANT_MODEL` picks a model other
+   than the default (`gpt-6.3-astra`, or `claude-opus-5-6`). A smaller model, such as
+   `claude-haiku-5-5`, should be plenty for this and costs far less per request; check current
+   prices on the provider's site, and set a monthly spending limit there.
+3. `npx supabase db push` (the hourly limit uses the `sent_emails` table) and
+   `npx supabase functions deploy assistant`.
+4. Build the screen: `src/app/assistant/index.ts` has the handful of calls it needs and a sketch of
+   how they go together, and `src/demo/api.ts` already has a stand-in so the demo keeps building.
+
+`npm run test:assistant` checks all of it except the AI services themselves, which are stood in
+for: that the server's tool list and the portal's checks match, that nothing is acted on unless it
+matches real data, that a plan stops at the first failure, and that the requests to OpenAI and
+Anthropic have the right shape. It has **not** been run against a real key.
 
 ## Demo for prospective customers
 A sample copy of the website and portal with made-up projects, clients, and illustrated photos, at

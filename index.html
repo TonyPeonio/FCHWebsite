@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Custom Home Builder in Kalama, WA | First Choice Homes LLC</title>
-  <meta name="description" content="First Choice Homes LLC is a family-owned custom home builder in Kalama, Washington with over two decades of experience. Tell us about your project or call (360) 673-2926.">
+  <!-- Kept under about 155 characters, the most a search result shows, so the phone number isn't cut off. -->
+  <meta name="description" content="First Choice Homes LLC is a family-owned custom home builder in Kalama, WA with over two decades of experience. Call (360) 673-2926.">
   <link rel="canonical" href="https://firstchoicehomesllc.org/">
   <link rel="icon" type="image/svg+xml" href="images/favicon.svg">
   <link rel="icon" type="image/png" sizes="192x192" href="images/icon-192.png">
@@ -27,8 +28,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Mulish:wght@400;600;700&display=swap" rel="stylesheet">
-  <!-- Without scripts the phone menu can't open, so show its links all the time. -->
-  <noscript><style>.menu-btn { display: none !important; } @media (max-width: 980px) { .header-inner { height: auto !important; flex-wrap: wrap; padding-block: 8px; } .site-nav { display: flex !important; position: static !important; flex-direction: row !important; flex-wrap: wrap; width: 100%; padding: 0 !important; border: 0 !important; box-shadow: none !important; } .site-nav a { border: 0 !important; padding: 10px 12px !important; } .site-nav .nav-login { display: none !important; } .login-link { display: inline-flex !important; } }</style></noscript>
+  <!-- Without scripts the phone menu can't open, so show its links all the time; and the Our Work
+       photos can't be fetched, so that section and the links to it are left out. -->
+  <noscript><style>#our-work, [data-nav="our-work"] { display: none !important; } .menu-btn { display: none !important; } @media (max-width: 980px) { .header-inner { height: auto !important; flex-wrap: wrap; padding-block: 8px; } .site-nav { display: flex !important; position: static !important; flex-direction: row !important; flex-wrap: wrap; width: 100%; padding: 0 !important; border: 0 !important; box-shadow: none !important; } .site-nav a { border: 0 !important; padding: 10px 12px !important; } .site-nav .nav-login { display: none !important; } .login-link { display: inline-flex !important; } }</style></noscript>
 
   <script type="application/ld+json">
   {
@@ -38,7 +40,7 @@
     "name": "First Choice Homes LLC",
     "description": "Family-owned custom home builder in Kalama, Washington with over two decades of experience.",
     "url": "https://firstchoicehomesllc.org/",
-    "logo": "https://firstchoicehomesllc.org/images/logo.png",
+    "logo": "https://firstchoicehomesllc.org/images/icon-192.png",
     "image": "https://firstchoicehomesllc.org/images/share.jpg",
     "email": "firstchoicehomesllc@yahoo.com",
     "telephone": "+1-360-673-2926",
@@ -49,12 +51,6 @@
       "addressRegion": "WA",
       "postalCode": "98625",
       "addressCountry": "US"
-    },
-    "openingHoursSpecification": {
-      "@type": "OpeningHoursSpecification",
-      "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
-      "opens": "09:00",
-      "closes": "17:00"
     }
   }
   </script>
@@ -82,7 +78,8 @@
     </defs>
   </svg>
 
-  <!-- Stays at the top of the screen while scrolling. "Our Work" shows once there are projects to see. -->
+  <!-- Stays at the top of the screen while scrolling. The "Our Work" links are here from the start,
+       so nothing shifts when the photos arrive; the script takes them away if there are no projects to see. -->
   <header class="site-header">
     <div class="header-inner">
       <a href="/" class="logo-link">
@@ -96,7 +93,7 @@
       </button>
       <nav class="site-nav" id="site-nav" aria-label="Sections of this page">
         <a href="#about">About</a>
-        <a href="#our-work" data-nav="our-work" hidden>Our Work</a>
+        <a href="#our-work" data-nav="our-work">Our Work</a>
         <a href="#reviews" data-nav="reviews">Reviews</a>
         <a href="#faq">FAQ</a>
         <a href="#contact">Contact</a>
@@ -123,7 +120,7 @@
         <p class="hero-lead" data-edit="heroText">Transforming your visions into beautiful custom homes with care through our expert home building services, ensuring your dream home construction becomes a reality.</p>
         <div class="hero-actions">
           <a href="#contact" class="btn btn-primary">Start your project <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
-          <a href="#our-work" class="btn btn-quiet" data-nav="our-work" hidden>See our work</a>
+          <a href="#our-work" class="btn btn-quiet" data-nav="our-work">See our work</a>
           <a class="hero-call" data-phone-link href="tel:+13606732926">or call <span data-phone-text>(360) 673-2926</span></a>
         </div>
       </div>
@@ -144,8 +141,11 @@
       </div>
     </section>
 
-    <!-- Our Work: completed projects the owner picked photos for in the portal (filled in by src/site/main.js) -->
-    <section class="work" id="our-work" aria-labelledby="work-title" hidden>
+    <!-- Our Work: completed projects the owner picked photos for in the portal (filled in by src/site/main.js).
+         It is on the page from the start, with grey tiles holding the photos' place, so the sections
+         below don't jump when the photos arrive and a link to /#our-work lands here; the script
+         hides it if there turn out to be no projects to show. -->
+    <section class="work" id="our-work" aria-labelledby="work-title">
       <div class="container">
         <div class="section-head">
           <p class="eyebrow">Our work</p>
@@ -155,9 +155,10 @@
         <div class="work-projects" role="group" aria-label="Projects"></div>
         <div class="work-head">
           <h3 class="work-title" tabindex="-1" hidden></h3>
-          <p class="work-status" role="status" aria-live="polite"></p>
+          <p class="work-status" role="status" aria-live="polite">Loading photos…</p>
+          <button type="button" class="pill work-retry" hidden>Try again</button>
         </div>
-        <div class="gallery"></div>
+        <div class="gallery"><div class="gallery-ph"></div><div class="gallery-ph"></div><div class="gallery-ph"></div><div class="gallery-ph"></div></div>
       </div>
     </section>
 
@@ -253,8 +254,10 @@
           <h2 id="contact-title">Let’s Talk About Your Project</h2>
         </div>
         <div class="contact-grid">
-          <form id="quote-form" class="quote-form" novalidate>
-            <h3>Website Inquiry</h3>
+          <!-- The script sends this form. method="post" is only a safety net: should the browser ever
+               send it itself, what was typed stays out of the page's address. -->
+          <form id="quote-form" class="quote-form" method="post" novalidate>
+            <h3>Send us a message</h3>
             <p class="form-note">Tell us about your project and we'll get back to you. Only your email is required.</p>
             <div class="field-row">
               <label>Name<input type="text" name="name" autocomplete="name"></label>
@@ -267,7 +270,8 @@
             </div>
             <div class="field-row">
               <label>Phone<input type="tel" name="phone" autocomplete="tel" inputmode="tel"></label>
-              <label>Address <span class="req">(street, city, zip)</span><input type="text" name="address" autocomplete="street-address"></label>
+              <!-- No autocomplete hint: "street-address" would fill in the street alone, without the city and zip asked for. -->
+              <label>Address <span class="req">(street, city, zip)</span><input type="text" name="address"></label>
             </div>
             <label>Project details
               <textarea name="message" rows="6" placeholder="Let us know the details of what you are looking for, including house plans and material preferences."></textarea>
@@ -283,21 +287,23 @@
             </div>
             <input type="text" name="fch_leave_blank" class="honeypot" tabindex="-1" autocomplete="off" aria-hidden="true">
             <div id="turnstile" class="turnstile"></div>
-            <button type="submit" class="btn btn-primary">Send inquiry <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+            <noscript><p class="form-status error">This form needs JavaScript, which is turned off in your browser. Please call us at (360) 673-2926 or email firstchoicehomesllc@yahoo.com instead.</p></noscript>
+            <!-- Starts switched off; the script switches it on once it is ready to send the form. -->
+            <button type="submit" class="btn btn-primary" disabled>Send inquiry <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
             <progress class="send-progress" max="100" value="0" aria-label="Sending your inquiry" hidden></progress>
             <p class="form-status" role="status" aria-live="polite"></p>
           </form>
 
           <div class="contact-info">
-            <h3>Better yet, see us in person!</h3>
-            <p>We maintain constant communication with our customers throughout the entire process of their custom homes project until the job is done. If you have questions about our home building services, or special requests regarding your dream home construction, just drop us a line. Please be sure to include house plans and material preferences!</p>
+            <h3>Or visit us by appointment</h3>
+            <p>We maintain constant communication with our customers throughout the entire process of their custom homes project until the job is done. If you have questions about our home building services, or special requests for the home you’re planning, just drop us a line. Please be sure to include house plans and material preferences!</p>
 
             <ul class="contact-list">
               <li>
                 <svg class="icon" aria-hidden="true"><use href="#i-pin"/></svg>
                 <div>
                   <h4>First Choice Homes LLC</h4>
-                  <a data-edit-address href="https://maps.google.com/?q=175+N+First+St+Ste+A,+Kalama,+WA" target="_blank" rel="noopener">175 N First St Ste A, Kalama, WA, USA</a>
+                  <a data-edit-address href="https://maps.google.com/?q=175+N+First+St+Ste+A,+Kalama,+WA" target="_blank" rel="noopener">175 N First St Ste A, Kalama, WA, USA<span class="sr-only"> (opens in a new tab)</span></a>
                 </div>
               </li>
               <li>
@@ -318,14 +324,17 @@
                 <svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>
                 <div>
                   <h4><span id="hours-title">Hours</span> <span class="open-now" hidden></span></h4>
-                  <table class="hours" aria-labelledby="hours-title">
-                    <tr><th scope="row">Mon</th><td>09:00 am – 05:00 pm</td></tr>
-                    <tr><th scope="row">Tue</th><td>09:00 am – 05:00 pm</td></tr>
-                    <tr><th scope="row">Wed</th><td>09:00 am – 05:00 pm</td></tr>
-                    <tr><th scope="row">Thu</th><td>09:00 am – 05:00 pm</td></tr>
-                    <tr><th scope="row">Fri</th><td>09:00 am – 05:00 pm</td></tr>
-                    <tr><th scope="row">Sat</th><td>Closed</td></tr>
-                    <tr><th scope="row">Sun</th><td>Closed</td></tr>
+                  <!-- One line while the office sees people by appointment. If the owner ever saves set
+                       times in the portal, the script shows the day-by-day table instead. -->
+                  <p class="hours-note">By Appointment Only</p>
+                  <table class="hours" aria-labelledby="hours-title" hidden>
+                    <tr><th scope="row">Mon</th><td></td></tr>
+                    <tr><th scope="row">Tue</th><td></td></tr>
+                    <tr><th scope="row">Wed</th><td></td></tr>
+                    <tr><th scope="row">Thu</th><td></td></tr>
+                    <tr><th scope="row">Fri</th><td></td></tr>
+                    <tr><th scope="row">Sat</th><td></td></tr>
+                    <tr><th scope="row">Sun</th><td></td></tr>
                   </table>
                 </div>
               </li>
@@ -345,11 +354,12 @@
       <p class="footer-contact">
         <a data-edit-phone href="tel:+13606732926">(360) 673-2926</a>
         <a data-edit-email href="mailto:firstchoicehomesllc@yahoo.com">firstchoicehomesllc@yahoo.com</a>
-        <a data-edit-address href="https://maps.google.com/?q=175+N+First+St+Ste+A,+Kalama,+WA" target="_blank" rel="noopener">175 N First St Ste A, Kalama, WA, USA</a>
+        <a data-edit-address href="https://maps.google.com/?q=175+N+First+St+Ste+A,+Kalama,+WA" target="_blank" rel="noopener">175 N First St Ste A, Kalama, WA, USA<span class="sr-only"> (opens in a new tab)</span></a>
       </p>
       <nav class="footer-links" aria-label="Footer">
         <a href="#about">About</a>
-        <a href="#our-work" data-nav="our-work" hidden>Our Work</a>
+        <a href="#our-work" data-nav="our-work">Our Work</a>
+        <a href="#reviews" data-nav="reviews">Reviews</a>
         <a href="#faq">FAQ</a>
         <a href="#contact">Contact</a>
         <a href="/app/" class="footer-login">Client Login</a>

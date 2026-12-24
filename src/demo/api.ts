@@ -262,6 +262,8 @@ export class UploadsFailed extends Error {
   }
 }
 
+export class NotSent extends Error {}
+
 export interface UploadProgress {
   done: number;
   total: number;
@@ -681,6 +683,23 @@ export async function deleteUser(userId: string): Promise<{ deleted: true }> {
   db.profiles = db.profiles.filter((p) => p.id !== userId);
   await done(null);
   return { deleted: true };
+}
+
+// ---------------------------------------------------------------- assistant
+export interface AssistantTurn {
+  from: "owner" | "assistant";
+  text: string;
+}
+
+export interface AssistantAnswer {
+  reply: string;
+  actions: { tool: string; args: Record<string, unknown> }[];
+}
+
+/** The real assistant asks an AI service, which the demo has no key for; it says so instead. */
+export async function askAssistant(_text: string, _history: AssistantTurn[] = []): Promise<AssistantAnswer> {
+  requireOwner();
+  return { reply: "The assistant needs the real portal, so it isn't part of this demo.", actions: [] };
 }
 
 export async function inviteUser(input: { email: string; fullName: string; role: "client" | "staff"; projectId?: string }) {

@@ -3,7 +3,7 @@ import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../auth";
 import { useQuotes, useSelections } from "../hooks";
 import { isOver, useCurrentImport } from "../importRun";
-import { ConfirmProvider, Icon, ToastProvider } from "./basics";
+import { ConfirmProvider, Icon, ToastProvider, type IconName } from "./basics";
 
 const clientNav = [
   { to: "/", label: "Overview", end: true },
@@ -20,6 +20,26 @@ const staffNav = [
   { to: "/admin/quotes", label: "Inquiries" },
   { to: "/admin/people", label: "People" },
   { to: "/admin/website", label: "Website" },
+];
+
+/**
+ * On a phone the main pages sit along the bottom of the screen, one tap away, instead of behind a
+ * menu button. Clients have few enough pages that they all fit; the owner gets the four used most,
+ * and "More" for the rest.
+ */
+type TabLink = { to: string; label: string; icon: IconName; end?: boolean };
+const clientTabs: TabLink[] = [
+  { to: "/", label: "Overview", icon: "home", end: true },
+  { to: "/schedule", label: "Schedule", icon: "calendar" },
+  { to: "/selections", label: "Selections", icon: "choice" },
+  { to: "/files", label: "Photos", icon: "photo" },
+  { to: "/account", label: "Account", icon: "person" },
+];
+const ownerTabs: TabLink[] = [
+  { to: "/admin", label: "Overview", icon: "home", end: true },
+  { to: "/admin/calendar", label: "Calendar", icon: "calendar" },
+  { to: "/admin/projects", label: "Projects", icon: "folder" },
+  { to: "/admin/selections", label: "Selections", icon: "choice" },
 ];
 
 /** Page names for the browser tab, by the start of the address (longest match wins). */
@@ -66,6 +86,12 @@ export function Layout({ children }: { children: ReactNode }) {
   const nav = isOwner ? staffNav : isStaff ? staffNav.filter((n) => n.to === "/admin/calendar") : clientNav;
   const counts = useNavCounts(isOwner, isStaff);
   const waiting = Object.values(counts).reduce((sum, n) => sum + n, 0);
+  // Office staff have one page (the calendar), so there's nothing to put in a tab bar.
+  const tabs = isOwner ? ownerTabs : isStaff ? [] : clientTabs;
+  const inTabs = (to: string) => tabs.some((t) => t.to === to);
+  // Things waiting on pages that are only under "More".
+  const waitingUnderMore = nav.reduce((sum, n) => sum + (inTabs(n.to) ? 0 : counts[n.to] ?? 0), 0);
+  const moreButton = useRef<HTMLButtonElement>(null);
 
   // Esc closes the phone menu and hands focus back to its button.
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -74,7 +100,8 @@ export function Layout({ children }: { children: ReactNode }) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       setOpen(false);
-      menuButton.current?.focus();
+      // Whichever button is on screen: "Menu" at the top, or "More" in the phone's tab bar.
+      (menuButton.current?.offsetParent ? menuButton.current : moreButton.current)?.focus();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -96,7 +123,7 @@ export function Layout({ children }: { children: ReactNode }) {
   return (
     <ToastProvider>
       <ConfirmProvider>
-      <div className="shell">
+      <div className={`shell${tabs.length ? " has-tabbar" : ""}`}>
         <a href="#main" className="skip-link" onClick={(e) => (e.preventDefault(), main.current?.focus())}>
           Skip to content
         </a>
@@ -119,7 +146,7 @@ export function Layout({ children }: { children: ReactNode }) {
           </button>
           <nav id="portal-nav" className={open ? "open" : ""} aria-label="Portal">
             {nav.map((n) => (
-              <NavLink key={n.to} to={n.to} end={n.end}>
+              <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => `${isActive ? "active" : ""}${inTabs(n.to) ? " in-tabbar" : ""}`}>
                 {n.label}
                 {counts[n.to] > 0 && (
                   <>
@@ -149,6 +176,38 @@ export function Layout({ children }: { children: ReactNode }) {
           )}
           {children}
         </main>
+        {tabs.length > 0 && (
+          <nav className="tabbar" aria-label="Main pages">
+            {tabs.map((t) => (
+              <NavLink key={t.to} to={t.to} end={t.end}>
+                <Icon name={t.icon} size={22} />
+                <span>{t.label}</span>
+                {counts[t.to] > 0 && (
+                  <>
+                    <span className="nav-count" aria-hidden="true">
+                      {counts[t.to]}
+                    </span>
+                    <span className="sr-only">, {counts[t.to]} waiting</span>
+                  </>
+                )}
+              </NavLink>
+            ))}
+            {isOwner && (
+              <button type="button" ref={moreButton} aria-expanded={open} aria-controls="portal-nav" onClick={() => setOpen(!open)}>
+                <Icon name={open ? "close" : "menu"} size={22} />
+                <span>More</span>
+                {waitingUnderMore > 0 && !open && (
+                  <>
+                    <span className="nav-count" aria-hidden="true">
+                      {waitingUnderMore}
+                    </span>
+                    <span className="sr-only">, {waitingUnderMore} waiting</span>
+                  </>
+                )}
+              </button>
+            )}
+          </nav>
+        )}
       </div>
       </ConfirmProvider>
     </ToastProvider>

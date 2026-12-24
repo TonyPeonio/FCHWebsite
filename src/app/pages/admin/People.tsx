@@ -37,7 +37,8 @@ export function People() {
   };
 
   const invite = useMutation({
-    mutationFn: () => api.inviteUser({ email, fullName: name, role, projectId: projectId || undefined }),
+    // The project box only shows for clients; a project picked before switching to "staff" isn't sent.
+    mutationFn: () => api.inviteUser({ email, fullName: name, role, projectId: role === "client" ? projectId || undefined : undefined }),
     onSuccess: (r) => {
       setResult(r.invited ? `Invitation sent to ${email}.` : `${email} already has an account; access updated.`);
       setEmail("");

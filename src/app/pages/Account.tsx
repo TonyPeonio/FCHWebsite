@@ -72,7 +72,7 @@ export function CalendarFeed({ compact }: { compact?: boolean }) {
 }
 
 export function Account() {
-  const { profile, refresh, isStaff } = useAuth();
+  const { profile, refresh, isStaff, signOut } = useAuth();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
@@ -156,6 +156,12 @@ export function Account() {
       </form>
 
       <CalendarFeed />
+
+      <p className="page-end">
+        <button type="button" className="btn" onClick={signOut}>
+          Sign out
+        </button>
+      </p>
     </div>
   );
 }

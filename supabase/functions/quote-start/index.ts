@@ -2,7 +2,7 @@
 // Checks the Turnstile anti-spam token, saves a draft quote, and returns signed upload
 // URLs so the browser can upload house plans straight to private storage (R2).
 import { adminClient, HttpError, isEmail, json, serve } from "../_shared/util.ts";
-import { presign } from "../_shared/r2.ts";
+import { list, presign, remove } from "../_shared/r2.ts";
 
 const MAX_FILES = 10;
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
@@ -26,6 +26,28 @@ async function verifyTurnstile(token: unknown, ip: string | null): Promise<boole
   return data.success === true;
 }
 
+/**
+ * Clears out inquiries that were started but never sent (the form was abandoned, or someone was
+ * only after the upload links), with whatever they uploaded. Also anything that turned up in a
+ * sent inquiry's upload folder afterwards: its upload links go on working for an hour, but its
+ * real files were moved out of that folder when it was sent (see quote-finalize).
+ */
+async function tidyUp(db: ReturnType<typeof adminClient>) {
+  const hoursAgo = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
+  const [abandoned, sent] = await Promise.all([
+    db.from("quote_requests").select("id").eq("status", "draft").lt("created_at", hoursAgo(2)).limit(20),
+    db.from("quote_requests").select("id, file_paths").neq("status", "draft").gte("submitted_at", hoursAgo(4)).lt("submitted_at", hoursAgo(1)).limit(20),
+  ]);
+  for (const quote of abandoned.data ?? []) {
+    await remove("quote-uploads", (await list("quote-uploads", `${quote.id}/`)).map((o) => o.path));
+    await db.from("quote_requests").delete().eq("id", quote.id).eq("status", "draft");
+  }
+  for (const quote of sent.data ?? []) {
+    const strays = (await list("quote-uploads", `${quote.id}/`)).map((o) => o.path).filter((p) => !quote.file_paths.includes(p));
+    await remove("quote-uploads", strays);
+  }
+}
+
 const clip = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : null) || null;
 
 const safeName = (name: string) =>
@@ -38,7 +60,7 @@ serve(async (req) => {
 
   const ip = req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? null;
   if (!(await verifyTurnstile(body.turnstileToken, ip))) {
-    throw new HttpError(400, "Spam check failed. Please refresh the page and try again.");
+    throw new HttpError(400, "The spam check didn't go through. Please try sending again.");
   }
 
   const email = typeof body.email === "string" ? body.email.trim() : "";
@@ -52,6 +74,7 @@ serve(async (req) => {
   }
 
   const db = adminClient();
+  await tidyUp(db).catch((err) => console.error("Tidying old inquiries failed", err));
   const quoteId = crypto.randomUUID();
   const paths = files.map((f, i) => `${quoteId}/${i + 1}-${safeName(f.name)}`);
 

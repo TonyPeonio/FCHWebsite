@@ -8,6 +8,7 @@ const contact = { email: DEFAULT_SITE_CONTENT.email, phone: DEFAULT_SITE_CONTENT
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+
 // Home-page content the owner edits in the portal (Website page). index.html already shows the
 // defaults, so if this can't load, the page simply keeps them.
 (async function siteContent() {
@@ -23,8 +24,7 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matc
     const value = c[el.dataset.edit];
     if (typeof value === "string") el.textContent = value;
   });
-  document.querySelectorAll(".hours td").forEach((td, i) => (td.textContent = c.hours[i]));
-  showOpenNow();
+  showHours(c.hours);
   document.querySelectorAll("[data-edit-phone]").forEach((a) => {
     a.textContent = c.phone;
     a.href = telHref(c.phone);
@@ -37,7 +37,8 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matc
     a.href = `mailto:${c.email}`;
   });
   document.querySelectorAll("[data-edit-address]").forEach((a) => {
-    a.textContent = c.address;
+    // The map opens in a new tab; screen readers are told so, as in index.html.
+    a.replaceChildren(c.address, el("span", "sr-only", " (opens in a new tab)"));
     a.href = mapHref(c.address);
   });
   renderReviews(c.reviews);
@@ -61,50 +62,6 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matc
 
 // Footer year
 document.getElementById("year").textContent = new Date().getFullYear();
-
-// The office's day and time (Pacific), whatever the visitor's own clock says.
-function officeNow() {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", weekday: "short", hour: "numeric", minute: "numeric", hourCycle: "h23" })
-      .formatToParts(new Date())
-      .map((p) => [p.type, p.value]),
-  );
-  // Rows in the hours table run Monday to Sunday.
-  return { row: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(parts.weekday), minutes: Number(parts.hour) * 60 + Number(parts.minute) };
-}
-
-// Bold today's row in the hours table
-(function highlightToday() {
-  const row = document.querySelectorAll(".hours tr")[officeNow().row];
-  if (!row) return;
-  row.classList.add("today");
-  row.querySelector("th").append(el("span", "sr-only", " (today)"));
-})();
-
-// "Open now" / "Closed now" beside the hours, when today's hours read like "09:00 am – 05:00 pm"
-// (or "Closed"). Anything else, such as "By appointment", shows no badge.
-function showOpenNow() {
-  const badge = document.querySelector(".open-now");
-  const { row, minutes } = officeNow();
-  const today = document.querySelectorAll(".hours td")[row]?.textContent.trim() ?? "";
-  const time = "(\\d{1,2})(?::(\\d{2}))?\\s*([ap])\\.?m\\.?";
-  const range = today.match(new RegExp(`^${time}\\s*(?:[–—-]|to)\\s*${time}$`, "i"));
-  const at = (h, m, half) => ((Number(h) % 12) + (half.toLowerCase() === "p" ? 12 : 0)) * 60 + Number(m ?? 0);
-  let open = null;
-  if (/^closed$/i.test(today)) open = false;
-  else if (range) {
-    const [from, to] = [at(range[1], range[2], range[3]), at(range[4], range[5], range[6])];
-    // Hours that run past midnight ("10 pm – 2 am") are too easy to get wrong, so they show no badge.
-    if (to > from) open = minutes >= from && minutes < to;
-  }
-  badge.hidden = open === null;
-  badge.textContent = open ? "Open now" : "Closed now";
-  badge.classList.toggle("shut", open === false);
-}
-showOpenNow();
-// Keep it right when the page is left open past opening or closing time.
-setInterval(showOpenNow, 60_000);
-document.addEventListener("visibilitychange", () => document.hidden || showOpenNow());
 
 // The header: a shadow once the page has scrolled, and on phones a button that opens the menu.
 (function header() {
@@ -186,6 +143,75 @@ const reveal = (function () {
     });
 })();
 reveal(document.querySelectorAll(".split > *, .section-head, .review, .portal-card, .faq-list, .quote-form, .contact-info"));
+
+// ---- Hours -------------------------------------------------------------------------------
+// The office sees people by appointment, so the page says so in one line. That holds for as long
+// as the saved hours have no set times in them: every day reads the same ("By Appointment Only"),
+// give or take days marked "Closed". If the owner ever saves real hours for a day, the
+// day-by-day table shows instead, with today in bold and an "Open now" badge.
+const clockTimes = (() => {
+  const time = "(\\d{1,2})(?::(\\d{2}))?\\s*([ap])\\.?m\\.?";
+  return new RegExp(`^${time}\\s*(?:[–—-]|to)\\s*${time}$`, "i");
+})();
+
+// The office's day and time (Pacific), whatever the visitor's own clock says.
+function officeNow() {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", weekday: "short", hour: "numeric", minute: "numeric", hourCycle: "h23" })
+      .formatToParts(new Date())
+      .map((p) => [p.type, p.value]),
+  );
+  // Rows in the hours table run Monday to Sunday.
+  return { row: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(parts.weekday), minutes: Number(parts.hour) * 60 + Number(parts.minute) };
+}
+
+function showHours(hours) {
+  const note = document.querySelector(".hours-note");
+  const table = document.querySelector("table.hours");
+  const days = hours.map((h) => String(h).trim());
+  const notClosed = days.filter((h) => !/^closed$/i.test(h));
+  const oneLine = notClosed.length > 0 && !days.some((h) => /\d/.test(h)) && notClosed.every((h) => h.toLowerCase() === notClosed[0].toLowerCase());
+  note.hidden = !oneLine;
+  table.hidden = oneLine;
+  if (oneLine) {
+    note.textContent = notClosed[0];
+    showOpenNow();
+    return;
+  }
+  table.querySelectorAll("td").forEach((td, i) => (td.textContent = days[i] ?? ""));
+  // Today's row in bold.
+  table.querySelectorAll("tr").forEach((tr, i) => {
+    const today = i === officeNow().row;
+    tr.classList.toggle("today", today);
+    tr.querySelector("th .sr-only")?.remove();
+    if (today) tr.querySelector("th").append(el("span", "sr-only", " (today)"));
+  });
+  showOpenNow();
+}
+
+// "Open now" / "Closed now" beside the hours, when the table is showing and today's hours read
+// like "09:00 am – 05:00 pm" (or "Closed"). Anything else shows no badge.
+function showOpenNow() {
+  const badge = document.querySelector(".open-now");
+  const table = document.querySelector("table.hours");
+  const { row, minutes } = officeNow();
+  const today = table.hidden ? "" : (table.querySelectorAll("td")[row]?.textContent.trim() ?? "");
+  const range = today.match(clockTimes);
+  const at = (h, m, half) => ((Number(h) % 12) + (half.toLowerCase() === "p" ? 12 : 0)) * 60 + Number(m ?? 0);
+  let open = null;
+  if (/^closed$/i.test(today)) open = false;
+  else if (range) {
+    const [from, to] = [at(range[1], range[2], range[3]), at(range[4], range[5], range[6])];
+    // Hours that run past midnight ("10 pm – 2 am") are too easy to get wrong, so they show no badge.
+    if (to > from) open = minutes >= from && minutes < to;
+  }
+  badge.hidden = open === null;
+  badge.textContent = open ? "Open now" : "Closed now";
+  badge.classList.toggle("shut", open === false);
+}
+// Keep it right when the page is left open past opening or closing time.
+setInterval(showOpenNow, 60_000);
+document.addEventListener("visibilitychange", () => document.hidden || showOpenNow());
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -299,23 +325,32 @@ const openLightbox = (function lightbox() {
 })();
 
 // Our Work: pick a type of build, then a project (its city and when it was finished), then see its photos.
-// Everything comes from the portal via the public-gallery function; the section stays hidden
-// until there's something to show.
+// Everything comes from the portal via the public-gallery function. The section, and the links to
+// it in the header, top of the page, and footer, are on the page from the start so nothing shifts
+// when the photos arrive; they are taken away only if there turns out to be nothing to show.
 (async function ourWork() {
   const section = document.getElementById("our-work");
-  if (!configured) return;
+  const hide = () => {
+    section.hidden = true;
+    document.querySelectorAll("[data-nav='our-work']").forEach((a) => (a.hidden = true));
+  };
+  if (!configured) return hide();
+  // Whether the visitor has started moving around the page themselves (see the end of this function).
+  let moved = false;
+  for (const type of ["wheel", "touchstart", "keydown", "pointerdown"]) window.addEventListener(type, () => (moved = true), { once: true, passive: true });
   let categories;
   try {
     ({ categories } = await call("public-gallery"));
   } catch {
-    return;
+    return hide();
   }
-  if (!categories?.length) return;
+  if (!categories?.length) return hide();
 
   const typesEl = section.querySelector(".work-types");
   const projectsEl = section.querySelector(".work-projects");
   const title = section.querySelector(".work-title");
   const status = section.querySelector(".work-status");
+  const retry = section.querySelector(".work-retry");
   const grid = section.querySelector(".gallery");
   const photoCache = new Map();
   let showing = null;
@@ -342,7 +377,8 @@ const openLightbox = (function lightbox() {
     const name = named(project).full;
     title.hidden = false;
     title.textContent = name;
-    grid.classList.remove("lead");
+    retry.hidden = true;
+    grid.classList.remove("lead", "few");
     grid.replaceChildren();
     if (!photoCache.has(project.id)) {
       status.textContent = "Loading photos…";
@@ -353,7 +389,14 @@ const openLightbox = (function lightbox() {
       } catch {
         if (showing !== project.id) return;
         grid.replaceChildren();
-        status.textContent = "Couldn't load these photos. Please try again.";
+        status.textContent = "Couldn't load these photos.";
+        // A button to ask for them again: with only one project there is no other button to press.
+        retry.hidden = false;
+        retry.onclick = () => {
+          // The button is about to disappear, so keyboard focus moves to the project's name first.
+          title.focus({ preventScroll: true });
+          showProject(project, btn, false);
+        };
         return;
       }
     }
@@ -363,12 +406,17 @@ const openLightbox = (function lightbox() {
     status.textContent = photos.length === 1 ? "1 photo. Select it to see it larger." : `${photos.length} photos. Select one to see it larger.`;
     // With five or more, the first photo is shown large (so it gets the full-size picture).
     const lead = photos.length >= 5;
+    // With three or fewer, each photo is shown larger (and so full-size too) rather than as a
+    // small tile or two at one end of a row made for four.
+    const few = photos.length > 0 && photos.length < 4;
     grid.classList.toggle("lead", lead);
+    grid.classList.toggle("few", few);
+    grid.style.setProperty("--few", String(photos.length));
     grid.replaceChildren(
       ...photos.map((photo, i) => {
         const b = button("", () => openLightbox(photos, i));
         const img = document.createElement("img");
-        img.src = lead && i === 0 ? photo.full : photo.thumb;
+        img.src = few || (lead && i === 0) ? photo.full : photo.thumb;
         img.alt = photo.caption || `${name}, photo ${i + 1}`;
         img.loading = "lazy";
         img.decoding = "async";
@@ -415,9 +463,13 @@ const openLightbox = (function lightbox() {
   );
   // With one type of build there's nothing to choose between.
   typesEl.hidden = categories.length < 2;
-  section.hidden = false;
-  document.querySelectorAll("[data-nav='our-work']").forEach((a) => (a.hidden = false));
   showType(categories[0], typesEl.firstElementChild);
+  // Someone who followed a link straight to /#our-work was taken here before the page had its
+  // saved text and these projects, which can leave the section a little off. Line it up again,
+  // unless they have already started moving around the page themselves, or came by Reload or the
+  // Back button (the browser then puts them back where they were, which may be somewhere else).
+  const arrivedFresh = (performance.getEntriesByType?.("navigation")[0]?.type ?? "navigate") === "navigate";
+  if (location.hash === "#our-work" && arrivedFresh && !moved) section.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
 })();
 
 // Website inquiry form (called quote requests in the code and database): saves the inquiry +
@@ -440,9 +492,12 @@ const openLightbox = (function lightbox() {
     if (status.textContent !== text) status.textContent = text;
     status.className = `form-status ${kind}`.trim();
   }
+  // The same test the server makes (isEmail in supabase/functions/_shared/util.ts). The browser's
+  // own check alone would pass "jane@gmail", only for the server to turn it down after the wait.
+  const looksLikeEmail = (value) => emailInput.validity.valid && value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
   function checkEmail() {
     const value = emailInput.value.trim();
-    const problem = !value ? "Please enter your email so we can reply." : emailInput.validity.valid ? "" : "That email doesn't look right. Please check it.";
+    const problem = !value ? "Please enter your email so we can reply." : looksLikeEmail(value) ? "" : "That email doesn't look right. Please check it.";
     emailError.textContent = problem;
     emailError.hidden = !problem;
     emailInput.setAttribute("aria-invalid", String(Boolean(problem)));
@@ -451,35 +506,77 @@ const openLightbox = (function lightbox() {
   emailInput.addEventListener("blur", () => emailInput.value && checkEmail());
   emailInput.addEventListener("input", () => emailError.hidden || checkEmail());
 
-  // Always handle submit ourselves so the browser never does a default submit (which would put
-  // the visitor's details in the URL). Without Supabase settings, point people to email/phone.
+  // Always handle submit ourselves so the browser never does a default submit (which would send
+  // the visitor's details off with the page's address). Without Supabase settings, point people to
+  // email/phone. The Send button starts switched off in index.html, so the form can't be sent
+  // before one of the handlers below is listening; each switches it on.
   if (!formReady) {
     form.addEventListener("submit", (e) => {
       e.preventDefault();
       say(`Online inquiries are almost ready. For now, please email us at ${contact.email} or call ${contact.phone}.`);
     });
+    submitBtn.disabled = false;
     return;
   }
   let files = [];
   let turnstileToken = "";
   let widgetId = null;
+  // Sends in progress that are waiting for the spam check to hand over its token.
+  let tokenWaiters = [];
+  const tokenArrived = (token) => {
+    turnstileToken = token;
+    tokenWaiters.splice(0).forEach((resolve) => resolve(token));
+  };
 
-  // Cloudflare Turnstile: invisible-ish spam check, loaded on demand.
-  if (spamCheckKey) {
+  // Cloudflare Turnstile: invisible-ish spam check. Its script is only fetched once the visitor
+  // comes near the form or starts using it, so people who only read the page never load it.
+  let spamCheckStarted = false;
+  function loadSpamCheck() {
+    if (!spamCheckKey || spamCheckStarted) return;
+    spamCheckStarted = true;
+    const slot = document.getElementById("turnstile");
     window.onTurnstileLoad = () => {
-      widgetId = window.turnstile.render("#turnstile", {
+      widgetId = window.turnstile.render(slot, {
         sitekey: spamCheckKey,
-        // The full-size check is 300px wide, more than the form has on a small phone.
-        size: form.clientWidth < 300 ? "compact" : "normal",
-        callback: (token) => (turnstileToken = token),
+        // The full-size check is 300px wide, more than its place in the form has on a small phone.
+        size: slot.clientWidth < 300 ? "compact" : "normal",
+        callback: tokenArrived,
         "expired-callback": () => (turnstileToken = ""),
       });
     };
     const ts = document.createElement("script");
     ts.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onTurnstileLoad";
     ts.async = true;
+    // If it can't be fetched (offline, or blocked), anyone waiting is told now, and the next try starts afresh.
+    ts.onerror = () => {
+      ts.remove();
+      spamCheckStarted = false;
+      tokenArrived("");
+    };
     document.head.appendChild(ts);
   }
+  /** The spam check's token, waiting for it (up to 20 seconds) when someone sends very quickly. "" if it doesn't come. */
+  function spamToken() {
+    if (turnstileToken) return Promise.resolve(turnstileToken);
+    loadSpamCheck();
+    return new Promise((resolve) => {
+      tokenWaiters.push(resolve);
+      setTimeout(() => resolve(""), 20_000);
+    });
+  }
+  form.addEventListener("focusin", loadSpamCheck, { once: true });
+  if ("IntersectionObserver" in window) {
+    // Well before the form scrolls into view, so the check is usually finished by the time it's needed.
+    const near = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        near.disconnect();
+        loadSpamCheck();
+      },
+      { rootMargin: "800px 0px" },
+    );
+    near.observe(form);
+  } else loadSpamCheck();
 
   const sizeOf = (f) => (f.size < 1024 * 1024 ? `${Math.max(1, Math.round(f.size / 1024))} KB` : `${(f.size / 1024 / 1024).toFixed(1)} MB`);
   function renderFiles() {
@@ -571,7 +668,8 @@ const openLightbox = (function lightbox() {
           sent[i] = part;
           update();
         });
-        if (!ok) throw new Error(`Couldn't upload ${toSend[i].name}`);
+        // `plain` marks a message written for the visitor (see the end of the submit handler).
+        if (!ok) throw Object.assign(new Error(`Couldn't upload ${toSend[i].name}.`), { plain: true });
         sent[i] = 1;
         done++;
         update();
@@ -587,12 +685,20 @@ const openLightbox = (function lightbox() {
     if (!checkEmail()) return emailInput.focus();
     const tooBig = files.find((f) => f.size > MAX_BYTES);
     if (tooBig) return say(`"${tooBig.name}" is larger than 50 MB. Remove it, or email it to us instead.`, "error");
-    if (spamCheckKey && !turnstileToken) return say(`Please wait a moment for the spam check to finish, then try again. If it never finishes, email us at ${contact.email} or call ${contact.phone}.`, "error");
 
     submitBtn.disabled = true;
     form.setAttribute("aria-busy", "true");
-    say(files.length ? "Getting your files ready…" : "Sending…");
     try {
+      // Someone quick (or whose form was filled in for them) can press Send before the spam check
+      // has finished, so wait for it here rather than turning them away.
+      if (spamCheckKey && !turnstileToken) {
+        say("One moment: running a quick spam check…");
+        if (!(await spamToken())) {
+          say(`The spam check hasn't finished. If it is showing a box to tick just above the Send button, tick it and send again. If it never finishes, email us at ${contact.email} or call ${contact.phone}.`, "error");
+          return;
+        }
+      }
+      say(files.length ? "Getting your files ready…" : "Sending…");
       const toSend = [];
       for (const f of files) toSend.push(await shrink(f));
       const { quoteId, uploads } = await call("quote-start", {
@@ -615,14 +721,25 @@ const openLightbox = (function lightbox() {
       renderFiles();
       say("Thanks! We received your inquiry and will be in touch soon.", "ok");
     } catch (err) {
-      say(`${String(err.message).replace(/\.$/, "")}. Nothing was lost: please try again, or email us at ${contact.email}.`, "error");
+      // Only messages written for people are shown (backend.js and the server mark or write
+      // theirs that way); a browser's own wording, such as "Failed to fetch", never is.
+      const why = err?.plain ? String(err.message).replace(/\.$/, "") : "Something went wrong on our end";
+      // Some messages already ask for another try.
+      const next = /again$/i.test(why) ? "if it keeps happening, email us" : "please try again, or email us";
+      say(`${why}. Nothing was lost: ${next} at ${contact.email}.`, "error");
     } finally {
       submitBtn.disabled = false;
       form.removeAttribute("aria-busy");
       progress.hidden = true;
       progress.value = 0;
-      turnstileToken = "";
-      if (widgetId !== null) window.turnstile.reset(widgetId);
+      // A spam-check token is good for one send only, so a used one is swapped for a fresh one
+      // (which is what lets "try again" work). A check that is still running is left alone.
+      if (turnstileToken) {
+        turnstileToken = "";
+        if (widgetId !== null) window.turnstile.reset(widgetId);
+      }
     }
   });
+  // Everything is listening now, so the form can be sent.
+  submitBtn.disabled = false;
 })();

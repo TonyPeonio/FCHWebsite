@@ -7,6 +7,11 @@ const EXPIRED = "That sign-in link has expired or was already used. Enter your e
 
 type Message = { ok: boolean; text: string } | null;
 
+const NO_CONNECTION = "We couldn't reach the portal. Check your connection and try again.";
+/** The sign-in service couldn't be reached at all (as opposed to it saying no). */
+const unreachable = (error: { name?: string; status?: number; message?: string }) =>
+  error.name === "AuthRetryableFetchError" || error.status === 0 || /failed to fetch|network|load failed/i.test(error.message ?? "");
+
 export function Login() {
   const [mode, setMode] = useState<"email" | "code" | "password">("email");
   const [email, setEmail] = useState("");
@@ -23,7 +28,14 @@ export function Login() {
 
   async function confirmLink() {
     setBusy(true);
+    setMessage(null);
     const { error } = await supabase.auth.verifyOtp(pendingLink!);
+    // No connection: the link hasn't been used, so keep it and let them press the button again.
+    if (error && unreachable(error)) {
+      setMessage({ ok: false, text: NO_CONNECTION });
+      setBusy(false);
+      return;
+    }
     clearPendingLink();
     if (error) {
       setConfirming(false);
@@ -42,6 +54,11 @@ export function Login() {
           <button className="btn primary block" disabled={busy} onClick={confirmLink}>
             {busy ? "Please wait…" : "Sign in to the portal"}
           </button>
+          {message && (
+            <p className="notice error" role="alert">
+              {message.text}
+            </p>
+          )}
         </div>
       </div>
     );
@@ -52,7 +69,7 @@ export function Login() {
       await api.sendSignInEmail(address);
     } catch (err) {
       const offline = err instanceof FunctionsFetchError || err instanceof FunctionsRelayError;
-      return { ok: false, text: offline ? "We couldn't reach the portal. Check your connection and try again." : (err as Error).message };
+      return { ok: false, text: offline ? NO_CONNECTION : (err as Error).message };
     }
     setCode("");
     setMode("code");
@@ -67,10 +84,10 @@ export function Login() {
       setMessage(await sendCode());
     } else if (mode === "code") {
       const { error } = await supabase.auth.verifyOtp({ email: address, token: code.replace(/\D/g, ""), type: "email" });
-      if (error) setMessage({ ok: false, text: "That code didn't work. Check it, or use the newest email if you asked for more than one." });
+      if (error) setMessage({ ok: false, text: unreachable(error) ? NO_CONNECTION : "That code didn't work. Check it, or use the newest email if you asked for more than one." });
     } else {
       const { error } = await supabase.auth.signInWithPassword({ email: address, password });
-      if (error) setMessage({ ok: false, text: "Incorrect email or password." });
+      if (error) setMessage({ ok: false, text: unreachable(error) ? NO_CONNECTION : "Incorrect email or password." });
     }
     setBusy(false);
   }

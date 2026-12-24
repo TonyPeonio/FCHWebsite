@@ -96,9 +96,18 @@ export async function saveUsageLimits(limits: UsageLimits) {
 
 // ---------------------------------------------------------------- events
 export async function fetchEvents(): Promise<CalEvent[]> {
-  return check(
-    await supabase.from("events").select("*, event_projects(project_id)").order("starts_at"),
-  ) as CalEvent[];
+  // The database hands back at most 1,000 rows at a time. Oldest first, so without asking for the
+  // rest, a calendar with years of entries would quietly lose its newest (and upcoming) ones.
+  const PAGE = 1000;
+  const rows: CalEvent[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const page = check(
+      await supabase.from("events").select("*, event_projects(project_id)").order("starts_at").order("id").range(from, from + PAGE - 1),
+    ) as CalEvent[];
+    rows.push(...page);
+    if (page.length < PAGE) break;
+  }
+  return [...new Map(rows.map((e) => [e.id, e])).values()];
 }
 
 export type EventInput = Omit<CalEvent, "id" | "event_projects"> & { id?: string };
@@ -312,6 +321,9 @@ export class UploadsFailed extends Error {
   }
 }
 
+/** Thrown when every attachment uploaded but the selection itself then couldn't be sent: the files are saved, so they mustn't be sent again. */
+export class NotSent extends Error {}
+
 /** How a batch of uploads is going: files finished, and the share of all the bytes sent (0 to 1). */
 export interface UploadProgress {
   done: number;
@@ -363,7 +375,13 @@ export async function uploadAll(
  */
 export async function deleteProject(id: string) {
   const deleted = check(await supabase.from("projects").delete().eq("id", id).select("id"));
-  if (!deleted.length) throw new Error("The project couldn't be deleted");
+  if (!deleted.length) {
+    // Nothing was deleted. Either it wasn't allowed, or the project went on an earlier try that
+    // then failed to clear out its files (a big job, on a project with thousands of photos): in
+    // that case carry on and finish clearing them, or they'd sit in storage for good.
+    const still = check(await supabase.from("projects").select("id").eq("id", id));
+    if (still.length) throw new Error("The project couldn't be deleted");
+  }
   await files({ action: "deleteFolder", projectId: id });
 }
 
@@ -676,7 +694,11 @@ export async function submitSelection(
   );
   // Nothing is submitted unless every attachment arrived; the ones that did are already saved.
   if (failed.length) throw new UploadsFailed(failed);
-  check(await supabase.rpc("submit_selection", { p_selection_id: sel.id, p_note: note, p_option_id: optionId }));
+  try {
+    check(await supabase.rpc("submit_selection", { p_selection_id: sel.id, p_note: note, p_option_id: optionId }));
+  } catch (err) {
+    throw new NotSent(err instanceof Error ? err.message : "Your selection couldn't be sent. Please try again.");
+  }
   await callFunction("notify", { type: "selection_submitted", selectionId: sel.id }).catch(console.error);
 }
 
@@ -686,7 +708,19 @@ export async function decideSelection(id: string, approve: boolean, note: string
 }
 
 export async function deleteSelection(id: string) {
+  // Deleting the selection takes its options and attachments' rows with it, but not the files
+  // themselves, so note where those are first and clear them out afterwards.
+  const [attached, options] = await Promise.all([
+    supabase.from("documents").select("storage_path, thumb_path").eq("selection_id", id),
+    supabase.from("selection_options").select("image_path").eq("selection_id", id),
+  ]);
   check(await supabase.from("selections").delete().eq("id", id));
+  const paths = [
+    ...(attached.data ?? []).flatMap((d) => [d.storage_path, d.thumb_path]),
+    ...(options.data ?? []).map((o) => o.image_path),
+  ].filter((p): p is string => !!p);
+  // The selection is gone either way; files that couldn't be removed only take up space.
+  await removeFiles(paths).catch(() => {});
 }
 
 // ---------------------------------------------------------------- quotes
@@ -717,6 +751,28 @@ export async function deleteUser(userId: string) {
 
 export async function inviteUser(input: { email: string; fullName: string; role: "client" | "staff"; projectId?: string }) {
   return callFunction<{ userId: string; invited: boolean }>("invite-user", input);
+}
+
+// ---------------------------------------------------------------- assistant
+/** One line of a conversation with the voice assistant. */
+export interface AssistantTurn {
+  from: "owner" | "assistant";
+  text: string;
+}
+
+export interface AssistantAnswer {
+  /** What the assistant says back: an answer, or a question of its own. May be empty. */
+  reply: string;
+  /** What it proposes to do. Unchecked: src/app/assistant/actions.ts checks each one before it's shown. */
+  actions: { tool: string; args: Record<string, unknown> }[];
+}
+
+/**
+ * Owner only: asks the AI assistant what to do about something the owner said or typed (see
+ * supabase/functions/assistant). Changes nothing; use it through plan() in src/app/assistant.
+ */
+export function askAssistant(text: string, history: AssistantTurn[] = []): Promise<AssistantAnswer> {
+  return callFunction<AssistantAnswer>("assistant", { text, history });
 }
 
 export async function removeMember(projectId: string, userId: string) {

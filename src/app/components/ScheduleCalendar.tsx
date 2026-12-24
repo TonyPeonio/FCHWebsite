@@ -69,6 +69,8 @@ export function ScheduleCalendar({ events, projects, editable, showProjectNames,
         eventStartEditable={editable}
         eventDurationEditable={editable}
         selectable={false}
+        // Lets the Tab key reach each event and Enter open it, not just a mouse or a finger.
+        eventInteractive={!!onEventClick}
         dayMaxEvents={4}
         nowIndicator
         eventClick={(arg: EventClickArg) => {

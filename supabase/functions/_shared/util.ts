@@ -4,6 +4,7 @@ export const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Max-Age": "86400",
 };
 
 export const env = {
@@ -72,6 +73,30 @@ export async function callerIs(client: SupabaseClient, check: "is_staff" | "is_o
   const { data, error } = await client.rpc(check);
   if (error) throw error;
   return data === true;
+}
+
+/**
+ * Whether one more `kind` of email about `subjectId` (a person, a selection) is within `max` in
+ * the last `minutes`. When it is, this one is counted. Give it the service-role client.
+ * If the count can't be read (the database hasn't had its update yet), the email is allowed.
+ */
+export async function withinEmailLimit(db: SupabaseClient, kind: string, subjectId: string, max: number, minutes: number): Promise<boolean> {
+  const since = new Date(Date.now() - minutes * 60_000).toISOString();
+  const { count, error } = await db
+    .from("sent_emails")
+    .select("id", { count: "exact", head: true })
+    .eq("kind", kind)
+    .eq("subject_id", subjectId)
+    .gte("sent_at", since);
+  if (error) {
+    console.error("Email limit not checked", error);
+    return true;
+  }
+  if ((count ?? 0) >= max) return false;
+  await db.from("sent_emails").insert({ kind, subject_id: subjectId });
+  // Old entries are no use to anyone.
+  await db.from("sent_emails").delete().lt("sent_at", new Date(Date.now() - 7 * 864e5).toISOString());
+  return true;
 }
 
 export function escapeHtml(value: unknown): string {

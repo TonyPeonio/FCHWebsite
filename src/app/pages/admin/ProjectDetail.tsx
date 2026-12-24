@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as api from "../../../lib/api";
@@ -8,6 +8,7 @@ import { useAuth } from "../../auth";
 import { byId, fmtDate, fmtEventWhen, isPast, upcoming, useCustomStatuses, useDocuments, useEvents, usePeople, useProjects, useSelections } from "../../hooks";
 import { draftFrom, EventEditor } from "./MasterCalendar";
 import { ProjectForm } from "./Projects";
+import { handedOver, received } from "../../quick";
 
 type Tab = "overview" | "selections" | "files" | "clients";
 const TABS: Tab[] = ["overview", "selections", "files", "clients"];
@@ -168,6 +169,8 @@ function DeleteProject({ project, onClose }: { project: Project; onClose: () => 
       navigate("/admin/projects");
       qc.invalidateQueries();
     },
+    // A delete that fails partway may still have removed the project, so look again.
+    onError: () => void qc.invalidateQueries({ queryKey: ["projects"] }),
   });
   return (
     <TypeToConfirm
@@ -239,8 +242,16 @@ function Overview({ projectId }: { projectId: string }) {
 
 function SelectionsTab({ projectId }: { projectId: string }) {
   const selections = useSelections(projectId);
-  const [creating, setCreating] = useState(false);
   const { isOwner } = useAuth();
+  // "Ask a client to choose" on the home page lands here with the form already open.
+  const [params, setParams] = useSearchParams();
+  const [creating, setCreating] = useState(() => isOwner && params.get("new") === "1");
+  useEffect(() => {
+    if (!params.has("new")) return;
+    const rest = new URLSearchParams(params);
+    rest.delete("new");
+    setParams(rest, { replace: true });
+  }, [params, setParams]);
   return (
     <section className="card">
       <div className="card-head">
@@ -381,7 +392,9 @@ function FilesTab({ project }: { project: Project }) {
   const qc = useQueryClient();
   const toast = useToast();
   const docs = useDocuments({ projectId });
-  const [files, setFiles] = useState<File[]>([]);
+  // Photos chosen with "Add photos" on the home page arrive here, ready to upload.
+  const [files, setFiles] = useState<File[]>(() => handedOver(projectId));
+  useEffect(() => received(projectId), [projectId]);
   const [kind, setKind] = useState<DocumentKind>("photo");
   const [caption, setCaption] = useState("");
   const [clientVisible, setClientVisible] = useState(true);

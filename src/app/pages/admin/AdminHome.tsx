@@ -1,8 +1,10 @@
-import { Link } from "react-router-dom";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../auth";
 import { PROJECT_STAGE_LABEL, projectStatusLabel, type CustomStatus, type Project, type ProjectStatus } from "../../../lib/types";
 import { SpaceUsed } from "../../components/SpaceUsed";
-import { Empty, LoadError, Loading, ProjectDot, StatusBadge } from "../../components/ui";
+import { Empty, Icon, LoadError, Loading, Modal, ProjectDot, StatusBadge } from "../../components/ui";
+import { handOver } from "../../quick";
 import {
   byId,
   fmtDate,
@@ -34,12 +36,27 @@ export function AdminHome() {
   // it didn't load: a dropped connection must never read as "0 inquiries" or "nothing scheduled".
   const failed = [events, projects, quotes, selections].filter((q) => q.isError && !q.data);
   const count = (loaded: boolean, n: number) => (loaded ? n : "–");
+  const [picking, setPicking] = useState<"photos" | "selection" | null>(null);
 
   return (
     <div className="page">
       <h1>Good {new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}{profile?.full_name ? `, ${profile.full_name.split(" ")[0]}` : ""}</h1>
 
       {failed.length > 0 && <LoadError what="everything on this page" onRetry={() => failed.forEach((q) => q.refetch())} />}
+
+      {/* The everyday jobs, without going through Projects first. */}
+      <div className="quick">
+        <button type="button" className="quick-btn" onClick={() => setPicking("photos")}>
+          <Icon name="photo" size={20} /> Add photos
+        </button>
+        <Link to="/admin/calendar?new=1" className="quick-btn">
+          <Icon name="calendar" size={20} /> Add to the calendar
+        </Link>
+        <button type="button" className="quick-btn" onClick={() => setPicking("selection")}>
+          <Icon name="choice" size={20} /> Ask a client to choose
+        </button>
+      </div>
+      {picking && <PickProject what={picking} projects={projects.data} statuses={statuses.data} onClose={() => setPicking(null)} />}
 
       <div className="stats">
         <Link to="/admin/quotes" className={`stat${newQuotes.length ? " hot" : ""}`}>
@@ -119,6 +136,71 @@ export function AdminHome() {
         <SpaceUsed />
       </div>
     </div>
+  );
+}
+
+/**
+ * "Which project?" for a quick action. For photos, tapping a project opens the phone's photo
+ * picker straight away; the chosen photos are then waiting on that project's Photos & files tab.
+ */
+function PickProject({
+  what,
+  projects,
+  statuses,
+  onClose,
+}: {
+  what: "photos" | "selection";
+  projects: Project[] | undefined;
+  statuses: CustomStatus[] | undefined;
+  onClose: () => void;
+}) {
+  const navigate = useNavigate();
+  // The jobs being worked on first; finished ones last.
+  const order: ProjectStatus[] = ["active", "planning", "on_hold", "complete"];
+  const groups = order.map((stage) => ({ stage, list: (projects ?? []).filter((p) => p.status === stage) })).filter((g) => g.list.length);
+  return (
+    <Modal title={what === "photos" ? "Add photos to which project?" : "Which project is it for?"} onClose={onClose} guardTyping={false}>
+      {!projects ? (
+        <Loading />
+      ) : !groups.length ? (
+        <Empty>
+          No projects yet. <Link to="/admin/projects">Add one first</Link>.
+        </Empty>
+      ) : (
+        <div className="pick-list">
+          {groups.map((g) => (
+            <div key={g.stage} className="pick-list">
+              <h3>{g.stage === "planning" ? "In planning" : PROJECT_STAGE_LABEL[g.stage]}</h3>
+              {g.list.map((p) =>
+                what === "photos" ? (
+                  <label key={p.id} className="pick-row">
+                    <ProjectDot color={p.color} /> {p.name}
+                    <small>{projectStatusLabel(p, statuses)}</small>
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/*,.heic,.heif"
+                      aria-label={`Choose photos for ${p.name}`}
+                      onChange={(e) => {
+                        const files = Array.from(e.target.files ?? []);
+                        if (!files.length) return;
+                        handOver(p.id, files);
+                        navigate(`/admin/projects/${p.id}?tab=files`);
+                      }}
+                    />
+                  </label>
+                ) : (
+                  <Link key={p.id} to={`/admin/projects/${p.id}?tab=selections&new=1`} className="pick-row">
+                    <ProjectDot color={p.color} /> {p.name}
+                    <small>{projectStatusLabel(p, statuses)}</small>
+                  </Link>
+                ),
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </Modal>
   );
 }
 

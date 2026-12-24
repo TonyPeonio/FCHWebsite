@@ -118,6 +118,16 @@ select results_eq(
   $$ select deletable_files(array['10000000-0000-0000-0000-000000000001/uploads/orphan.jpg', '10000000-0000-0000-0000-000000000001/docs/visible.pdf', '10000000-0000-0000-0000-000000000002/uploads/orphan.jpg']) $$,
   $$ values ('10000000-0000-0000-0000-000000000001/uploads/orphan.jpg') $$,
   'Files: Smith can delete only unclaimed files in his project''s uploads folder');
+select throws_ok(
+  $$ insert into documents (project_id, storage_path, thumb_path, file_name, kind)
+     values ('10000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001/uploads/sneak.jpg', '10000000-0000-0000-0000-000000000001/docs/hidden.pdf', 'sneak.jpg', 'photo') $$,
+  '42501', null, 'Files: a client''s upload cannot claim a file outside the uploads folder as its thumbnail');
+select throws_ok(
+  $$ insert into documents (project_id, storage_path, thumb_path, file_name, kind)
+     values ('10000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001/uploads/sneak2.jpg', '10000000-0000-0000-0000-000000000002/uploads/thumbs/x.jpg', 'sneak2.jpg', 'photo') $$,
+  '23514', null, 'Files: a thumbnail has to be in the same project as its document');
+select is((select count(*) from uploadable_files(array['10000000-0000-0000-0000-000000000001/uploads/idea.jpg'])), 0::bigint,
+  'Files: a client cannot get an upload link for a file that is already there');
 
 ---------------------------------------------------------------------------- Jones & Lee
 select pg_temp.login('00000000-0000-0000-0000-0000000000c2');
