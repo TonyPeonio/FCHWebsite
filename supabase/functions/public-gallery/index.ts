@@ -36,6 +36,9 @@ interface PhotoRow {
   storage_path: string;
   thumb_path: string | null;
   caption: string | null;
+  created_at: string;
+  /** Only photos brought in with the portal's Import photos page have this. */
+  taken_at?: string | null;
 }
 
 function cached(body: unknown): Response {
@@ -63,17 +66,19 @@ serve(async (req) => {
   if (error) throw error;
 
   const ids = (projects as ProjectRow[]).map((p) => p.id);
-  const { data: photoData, error: photoError } = ids.length
-    ? await db
-        .from("documents")
-        .select("project_id, storage_path, thumb_path, caption")
-        .eq("show_on_website", true)
-        .like("mime_type", "image/%")
-        .in("project_id", ids)
-        .order("created_at")
-    : { data: [], error: null };
-  if (photoError) throw photoError;
-  const photos = photoData as PhotoRow[];
+  const findPhotos = (columns: string) =>
+    db.from("documents").select(columns).eq("show_on_website", true).like("mime_type", "image/%").in("project_id", ids).order("created_at").order("id");
+  let found = ids.length ? await findPhotos("project_id, storage_path, thumb_path, caption, created_at, taken_at") : { data: [], error: null };
+  // A database that hasn't had the photo-import update yet has no taken_at: carry on without it.
+  if (found.error) found = await findPhotos("project_id, storage_path, thumb_path, caption, created_at");
+  if (found.error) throw found.error;
+  // Photos uploaded one by one come first, in the order they were added, as always. Imported
+  // photos all arrive at once, so they follow by the day they were taken, newest (the finished
+  // job) first.
+  const photos = (found.data as unknown as PhotoRow[]).sort((a, b) => {
+    if (!a.taken_at || !b.taken_at) return a.taken_at ? 1 : b.taken_at ? -1 : 0;
+    return b.taken_at.localeCompare(a.taken_at);
+  });
 
   const sign = async (paths: string[]) => {
     const unique = [...new Set(paths)];

@@ -457,5 +457,8 @@ verify_jwt = false
 [functions.files]
 verify_jwt = false
 
+[functions.icloud-album]
+verify_jwt = false
+
 [functions.copy-files-to-r2]
 verify_jwt = false

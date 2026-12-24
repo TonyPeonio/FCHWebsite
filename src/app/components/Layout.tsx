@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { NavLink, useLocation } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../auth";
 import { useQuotes, useSelections } from "../hooks";
+import { isOver, useCurrentImport } from "../importRun";
 import { ConfirmProvider, Icon, ToastProvider } from "./basics";
 
 const clientNav = [
@@ -25,6 +26,7 @@ const staffNav = [
 const TITLES: [string, string][] = [
   ["/admin/calendar", "Calendar"],
   ["/admin/projects", "Projects"],
+  ["/admin/import", "Import photos"],
   ["/admin/selections", "Selections"],
   ["/admin/quotes", "Inquiries"],
   ["/admin/people", "People"],
@@ -57,6 +59,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const { isStaff, isOwner, profile, signOut } = useAuth();
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
+  const importing = useCurrentImport();
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
   // Staff (not owners) get only the master calendar.
@@ -138,6 +141,12 @@ export function Layout({ children }: { children: ReactNode }) {
           </nav>
         </header>
         <main className="content" id="main" tabIndex={-1} ref={main}>
+          {/* A photo import carries on while other pages are open; this is the way back to it. */}
+          {importing && !isOver(importing.progress) && pathname !== "/admin/import" && (
+            <Link to="/admin/import" className="import-pill">
+              <Icon name="upload" size={15} /> Importing photos: {(importing.progress.done + importing.progress.sent + importing.progress.failed.length).toLocaleString()} of {importing.progress.total.toLocaleString()}
+            </Link>
+          )}
           {children}
         </main>
       </div>

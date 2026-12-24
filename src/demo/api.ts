@@ -323,8 +323,181 @@ export async function fetchDocuments(filter: { projectId?: string; selectionId?:
       .filter((d) => d.project_id !== null)
       .filter((d) => !filter.projectId || d.project_id === filter.projectId)
       .filter((d) => !filter.selectionId || d.selection_id === filter.selectionId)
-      .sort((a, b) => b.created_at.localeCompare(a.created_at)),
+      .sort((a, b) => docDate(b).localeCompare(docDate(a))),
   );
+}
+
+/** The date a photo or file is sorted and shown by. */
+export const docDate = (d: Pick<Doc, "taken_at" | "created_at">) => d.taken_at ?? d.created_at;
+
+// ---------------------------------------------------------------- importing folders of photos
+// Stand-ins for the calls in src/lib/api.ts of the same names: photos are kept in this browser tab.
+export interface ImportSlot {
+  path: string;
+  thumbPath: string;
+  url: string;
+  thumbUrl: string;
+  signedAt: number;
+}
+export interface ImportedPhoto {
+  slot: ImportSlot;
+  fileName: string;
+  sizeBytes: number;
+  hasThumb: boolean;
+  takenAt: string | null;
+  sourceKey: string;
+  caption?: string | null;
+}
+
+export async function reserveImportSlots(projectId: string, names: string[]): Promise<ImportSlot[]> {
+  requireOwner();
+  await pause(120);
+  return names.map((name) => {
+    const id = crypto.randomUUID();
+    return { path: `${projectId}/docs/${id}-${safeName(name)}`, thumbPath: `${projectId}/docs/thumbs/${id}.jpg`, url: "", thumbUrl: "", signedAt: Date.now() };
+  });
+}
+
+export async function sendImported(slot: ImportSlot, full: Blob, thumb: Blob, onProgress?: (fraction: number) => void): Promise<{ hasThumb: boolean }> {
+  requireOwner();
+  await pause(60);
+  // The small copy is what survives a reload here, so it's the one saved with the sample data.
+  const small = await new Promise<string | null>((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : null);
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(thumb);
+  });
+  rememberUpload(slot.path, full, small, full.size);
+  rememberUpload(slot.thumbPath, thumb, small, thumb.size);
+  onProgress?.(1);
+  return { hasThumb: true };
+}
+
+export async function saveImported(projectId: string, photos: ImportedPhoto[], opts: { clientVisible: boolean }): Promise<void> {
+  requireOwner();
+  for (const p of photos) {
+    addDoc({
+      project_id: projectId,
+      storage_path: p.slot.path,
+      thumb_path: p.hasThumb ? p.slot.thumbPath : null,
+      file_name: p.fileName,
+      mime_type: "image/jpeg",
+      size_bytes: p.sizeBytes,
+      kind: "photo",
+      caption: p.caption || null,
+      client_visible: opts.clientVisible,
+      taken_at: p.takenAt,
+      source_key: p.sourceKey,
+    });
+  }
+  await done(null);
+}
+
+export async function discardImported(_slots: ImportSlot[]): Promise<void> {}
+
+// A made-up shared album, so the "paste an album link" path can be tried here. Its photos are
+// drawn on the spot: a sky, some ground and the outline of a house at a different stage each time.
+export interface AlbumPhoto {
+  id: string;
+  checksum: string;
+  preview: string;
+  size: number;
+  takenAt: string | null;
+  caption: string;
+}
+export interface Album {
+  token: string;
+  host: string;
+  name: string;
+  photos: AlbumPhoto[];
+  videos: number;
+}
+
+export const looksLikeAlbumLink = (text: string) => /icloud\.com\/sharedalbum\/[^#\s]*#\w{8,}/i.test(text);
+
+const ALBUM_STAGES = ["Lot cleared", "Footings poured", "Foundation walls", "Floor framing", "First-floor walls", "Roof trusses", "Roof sheathing", "Windows in", "Siding started", "Siding done", "Drywall hung", "Cabinets set", "Front porch", "Final walkthrough"];
+
+export async function listAlbum(link: string): Promise<Album> {
+  requireOwner();
+  await pause(500);
+  if (!looksLikeAlbumLink(link)) {
+    throw new Error("This isn't a shared album's public link. A link that works starts with icloud.com/sharedalbum. To get one, open the shared album on the iPhone, turn on Public Website in its details, and copy the link shown there. (Albums shared from iOS 27 or later give a different kind of link, which can't be read here yet.)");
+  }
+  const start = new Date(2025, 2, 3, 9, 30).getTime();
+  return {
+    token: "SampleAlbum",
+    host: "sample",
+    name: "Sample job album",
+    videos: 1,
+    photos: ALBUM_STAGES.map((caption, i) => ({
+      id: `sample-photo-${i + 1}`,
+      checksum: `samplefull${String(i).padStart(8, "0")}`,
+      preview: `samplesmall${String(i).padStart(8, "0")}`,
+      size: 600_000,
+      takenAt: new Date(start + i * 11 * 864e5 + i * 47 * 6e4).toISOString(),
+      caption: i % 3 === 0 ? caption : "",
+    })),
+  };
+}
+
+export async function albumPhotoUrls(_album: Pick<Album, "token" | "host">, photos: { id: string; checksum: string }[]): Promise<Record<string, string>> {
+  requireOwner();
+  await pause(150);
+  return Object.fromEntries(photos.map((p) => [p.checksum, drawAlbumPhoto(Number(p.checksum.slice(-8)), p.checksum.startsWith("samplesmall") ? 240 : 1600)]));
+}
+
+export async function fetchAlbumPhoto(url: string, name: string): Promise<File> {
+  await pause(200);
+  const blob = await (await fetch(url)).blob();
+  return new File([blob], `${name}.jpg`, { type: "image/jpeg" });
+}
+
+function drawAlbumPhoto(i: number, width: number): string {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = Math.round(width * 0.75);
+  const c = canvas.getContext("2d")!;
+  const u = width / 100; // one hundredth of the width, so the drawing scales
+  const sky = c.createLinearGradient(0, 0, 0, canvas.height);
+  sky.addColorStop(0, `hsl(${205 + (i % 5) * 4} 55% ${62 + (i % 4) * 4}%)`);
+  sky.addColorStop(0.62, "#e9eef2");
+  c.fillStyle = sky;
+  c.fillRect(0, 0, canvas.width, canvas.height);
+  c.fillStyle = i < 2 ? "#8a7458" : "#6f8a55";
+  c.fillRect(0, 52 * u, canvas.width, canvas.height);
+  // The house grows with each photo: slab, then walls, then a roof, then windows and a door.
+  const left = 28 * u;
+  const base = 56 * u;
+  c.fillStyle = "#b9b4aa";
+  c.fillRect(left - 2 * u, base, 48 * u, 2.5 * u);
+  if (i >= 3) {
+    c.fillStyle = i >= 8 ? "#d9d2c3" : "#d8b98a";
+    c.fillRect(left, base - Math.min(20, (i - 2) * 7) * u, 44 * u, Math.min(20, (i - 2) * 7) * u);
+  }
+  if (i >= 5) {
+    c.fillStyle = i >= 6 ? "#4a5560" : "#c9a46f";
+    c.beginPath();
+    c.moveTo(left - 4 * u, base - 20 * u);
+    c.lineTo(left + 22 * u, base - 34 * u);
+    c.lineTo(left + 48 * u, base - 20 * u);
+    c.closePath();
+    c.fill();
+  }
+  if (i >= 7) {
+    c.fillStyle = "#7fa3bd";
+    c.fillRect(left + 6 * u, base - 15 * u, 8 * u, 8 * u);
+    c.fillRect(left + 30 * u, base - 15 * u, 8 * u, 8 * u);
+    c.fillStyle = "#5b4636";
+    c.fillRect(left + 19 * u, base - 13 * u, 6 * u, 13 * u);
+  }
+  return canvas.toDataURL("image/jpeg", 0.85);
+}
+
+export async function fetchSourceKeys(projectId: string): Promise<string[]> {
+  requireOwner();
+  await pause(80);
+  return db.documents.filter((d) => d.project_id === projectId && d.source_key).map((d) => d.source_key!);
 }
 
 export async function deleteDocument(doc: Doc) {

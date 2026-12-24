@@ -18,6 +18,7 @@ const AdminHome = named(() => import("./pages/admin/AdminHome"), "AdminHome");
 const MasterCalendar = named(() => import("./pages/admin/MasterCalendar"), "MasterCalendar");
 const Projects = named(() => import("./pages/admin/Projects"), "Projects");
 const ProjectDetail = named(() => import("./pages/admin/ProjectDetail"), "ProjectDetail");
+const Import = named(() => import("./pages/admin/Import"), "Import");
 const Quotes = named(() => import("./pages/admin/Quotes"), "Quotes");
 const Website = named(() => import("./pages/admin/Website"), "Website");
 const People = named(() => import("./pages/admin/People"), "People");
@@ -62,6 +63,7 @@ export function App() {
             <Route path="/admin/calendar" element={<MasterCalendar />} />
             <Route path="/admin/projects" element={<Projects />} />
             <Route path="/admin/projects/:id" element={<ProjectDetail />} />
+            <Route path="/admin/import" element={<Import />} />
             <Route path="/admin/selections" element={<AllSelections />} />
             <Route path="/admin/quotes" element={<Quotes />} />
             <Route path="/admin/website" element={<Website />} />

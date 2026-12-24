@@ -54,7 +54,7 @@ page (read-only, auto-updating).
 index.html                 Marketing page
 src/site/                  Marketing page CSS + JS (inquiry form)
 app/index.html             Portal entry point
-src/app/                   Portal (React): pages/, pages/admin/, components/
+src/app/                   Portal (React): pages/, pages/admin/, components/, photo import (import*.ts)
 src/lib/                   Supabase client, data functions (api.ts), types
 public/                    Images and CNAME, copied as-is
 supabase/migrations/       Database schema + security rules
@@ -126,19 +126,52 @@ npm run dev                    # http://localhost:5173 (portal at /app/)
 free projects pause after a week without activity, so move to Pro ($25/mo, includes daily backups)
 once clients are using it.
 
-**Photo storage:** photos go in Cloudflare R2, shrunk to 2400 px on the long side (usually a few
-hundred KB, at most about 2 MB) plus a small thumbnail. R2 includes 10 GB free, then about $0.015
+**Photo storage:** photos go in Cloudflare R2, shrunk to 2000 px on the long side (usually a few
+hundred KB) plus a small thumbnail. Re-saving them this way also leaves out the details a phone
+tucks into each photo, such as where it was taken. R2 includes 10 GB free, then about $0.015
 per GB per month, with no download fees. The overview's *Space used* card shows files and database
 against limits you set.
 
 **Uploading photos:** on a project's *Photos & files* tab, drop files anywhere on the page, paste a
 copied photo, or press *Choose photos or files* (on a phone this opens the photo library, albums
-included). Uploads go three at a time with a progress bar; any that fail stay selected to retry.
+included). Uploads go four at a time with a progress bar; any that fail stay selected to retry.
 iPhone HEIC photos (e.g. dragged from iCloud on a PC) are turned into JPEGs first, so every browser
-can show them. The shrinking is in `src/lib/images.ts` (fast, one pass) with
-`browser-image-compression` as the fallback. *Select several* changes many photos at once (show to
+can show them. Photos are shrunk in the background (`src/lib/photoPrep.ts` and its worker,
+`src/lib/photoWorker.ts`), so the page doesn't freeze while it happens; `src/lib/images.ts` and
+`browser-image-compression` are the fallbacks for browsers and formats the worker can't handle. *Select several* changes many photos at once (show to
 client, show on website, delete); clicking a photo opens it full screen, where its caption can be
 edited.
+
+**Importing folders of photos:** for a backlog (years of job photos) or a whole job at once, the
+owner uses *Projects → Import photos*, or *Add a whole folder or iCloud album* on a project's
+*Photos & files* tab. Best done at a computer.
+- **Choose:** drag folders onto the page (folders inside folders are fine), or paste a shared iCloud
+  album's link. Each folder becomes a group; a folder that only holds other folders gives one group
+  for each folder inside.
+- **Check:** each group shows its photo count, dates and a few thumbnails, and is matched to a
+  project when the folder's name fits one. The owner picks the project (or makes a new one, or
+  leaves the group out) and whether clients can see the photos (off unless ticked). A group taken in
+  several places, such as a camera-roll dump, can be sorted by place: each spot with five or more
+  photos becomes its own group, with a map link.
+- **Run:** photos are shrunk and sent six at a time, with progress, time left, pause and stop. It
+  keeps going while other portal pages are open (a pill at the top of the page leads back to it),
+  waits out a dropped connection, and lists anything that failed so it can be tried again.
+- **Safe to repeat:** every imported photo remembers its original name and size (or its id in the
+  album), so choosing the same folder or album again only adds what's new. That's also how to carry
+  on after an interruption, and how to pick up new photos from a job's album later.
+- Imported photos keep the date they were taken and are sorted by it in the project.
+- The code: `src/app/pages/admin/Import.tsx` (the page), `src/app/importPlan.ts` (grouping, places,
+  matching), `src/app/importEngine.ts` (sending), `src/app/importRun.ts` (keeps a run alive between
+  pages), `src/lib/photoMeta.ts` (reads the date and place from a photo).
+- **Needs:** the `20261223000000_photo_import.sql` migration (`npx supabase db push`). Until it's
+  applied the page says the database needs its update; everything else keeps working without it.
+- **Album links** go through the `icloud-album` function (`npx supabase functions deploy
+  icloud-album`), because Apple's album service can't be called from a web page. It reads the
+  service behind `icloud.com/sharedalbum/#…` pages, which Apple doesn't document and could change.
+  That covers *shared* albums with *Public Website* turned on, which is how albums made before
+  iOS 27 are shared (up to 5,000 items each, photos stored by Apple at up to 2048 px). Albums shared
+  from iOS 27 or later use a different kind of link that it can't read; ordinary (unshared) albums
+  have no link at all. For those, export the photos to a folder instead. Videos are left out.
 
 **Moving files from Supabase Storage (one time):** the `copy-files-to-r2` function copies every
 stored file into R2 under the same paths, using the R2 secrets already in Supabase; the comment at

@@ -1,7 +1,7 @@
 // Everything to do with photos and files in the portal: the grid and list of what's stored, the
 // full-screen photo viewer, and choosing files to upload (drag and drop, paste, or pick).
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import type { UploadFailure, UploadProgress } from "../../lib/api";
+import { docDate, type UploadFailure, type UploadProgress } from "../../lib/api";
 import type { Doc } from "../../lib/types";
 import { useAuth } from "../auth";
 import { fmtDate, formatBytes, useSignedUrls } from "../hooks";
@@ -13,6 +13,8 @@ const isImage = (d: Doc) => d.mime_type?.startsWith("image/");
 const isFromClient = (d: Doc) => d.storage_path.includes("/uploads/");
 
 // ---------------------------------------------------------------- stored photos & files
+const PHOTOS_AT_FIRST = 120;
+
 export interface BulkActions {
   setVisible?: (docs: Doc[], visible: boolean) => void;
   /** Only for completed projects. */
@@ -40,17 +42,21 @@ interface DocListProps {
 export function DocList({ docs, onDelete, onToggleVisible, onToggleWebsite, canDelete, onCaption, bulk }: DocListProps) {
   const ask = useConfirm();
   const { isStaff } = useAuth();
+  // A project can hold thousands of imported photos, so they're shown (and their links fetched) a
+  // screenful at a time.
+  const [limit, setLimit] = useState(PHOTOS_AT_FIRST);
+  const allImages = docs.filter(isImage);
+  const images = allImages.slice(0, limit);
+  const others = docs.filter((d) => !isImage(d));
   const signed = useSignedUrls(
     "project-files",
-    docs.flatMap((d) => (d.thumb_path ? [d.storage_path, d.thumb_path] : [d.storage_path])),
+    [...images, ...others].flatMap((d) => (d.thumb_path ? [d.storage_path, d.thumb_path] : [d.storage_path])),
   );
   const urls = signed.data ?? {};
   // Shown beside a file whose link isn't there: still on its way, or (rarely) not allowed.
   const noLink = signed.isError ? "" : signed.isFetching ? "Preparing…" : "Not available right now";
   // The owner sees which photos and files came from the client, so they aren't taken for their own.
   const fromClient = (d: Doc) => isStaff && isFromClient(d);
-  const images = docs.filter(isImage);
-  const others = docs.filter((d) => !isImage(d));
   const [viewing, setViewing] = useState<string | null>(null);
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -192,7 +198,7 @@ export function DocList({ docs, onDelete, onToggleVisible, onToggleWebsite, canD
                 <figcaption>
                   {d.caption && <span>{d.caption}</span>}
                   <small className="muted">
-                    {fmtDate(d.created_at)} {fromClient(d) && <span className="badge">From client</span>}
+                    {fmtDate(docDate(d))} {fromClient(d) && <span className="badge">From client</span>}
                   </small>
                   {!selecting && actions(d)}
                 </figcaption>
@@ -200,6 +206,20 @@ export function DocList({ docs, onDelete, onToggleVisible, onToggleWebsite, canD
             );
           })}
         </div>
+      )}
+
+      {allImages.length > images.length && (
+        <p className="show-more">
+          <span className="muted">
+            Showing the newest {images.length.toLocaleString()} of {allImages.length.toLocaleString()} photos.
+          </span>
+          <button type="button" className="btn small" onClick={() => setLimit(limit + PHOTOS_AT_FIRST * 2)}>
+            Show more
+          </button>
+          <button type="button" className="link-btn small" onClick={() => setLimit(Infinity)}>
+            Show all
+          </button>
+        </p>
       )}
 
       {others.length > 0 && (
@@ -218,7 +238,7 @@ export function DocList({ docs, onDelete, onToggleVisible, onToggleWebsite, canD
               )}
               <small className="muted">
                 {d.caption && <>{d.caption} · </>}
-                {fmtDate(d.created_at)} {formatBytes(d.size_bytes) && `· ${formatBytes(d.size_bytes)}`}
+                {fmtDate(docDate(d))} {formatBytes(d.size_bytes) && `· ${formatBytes(d.size_bytes)}`}
                 {!d.client_visible && " · hidden from client"}
               </small>
               {fromClient(d) && <span className="badge">From client</span>}
@@ -381,7 +401,7 @@ function PhotoViewer({
                 )}
               </p>
               <small>
-                {fmtDate(photo.created_at)}
+                {fmtDate(docDate(photo))}
                 {fromClient(photo) && " · from the client"}
                 {photo.show_on_website && " · on the website"}
                 {!photo.client_visible && " · hidden from client"}

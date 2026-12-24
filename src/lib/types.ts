@@ -102,6 +102,10 @@ export interface Doc {
   show_on_website: boolean;
   thumb_path: string | null;
   created_at: string;
+  /** When the photo was taken, for imported photos (see the Import photos page); otherwise empty. */
+  taken_at?: string | null;
+  /** The original file's name and size, for imported photos, so a second import skips them. */
+  source_key?: string | null;
 }
 
 export interface Quote {

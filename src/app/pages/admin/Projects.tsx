@@ -228,6 +228,9 @@ export function Projects() {
             <button className="btn" onClick={() => setManaging(true)}>
               Manage statuses
             </button>
+            <Link className="btn" to="/admin/import">
+              <Icon name="upload" size={16} /> Import photos
+            </Link>
             <button className="btn primary" onClick={() => setCreating(true)}>
               <Icon name="plus" size={16} /> New project
             </button>

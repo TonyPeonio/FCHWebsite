@@ -461,7 +461,10 @@ function FilesTab({ project }: { project: Project }) {
     <>
       {isOwner && (
         <section className="card">
-          <h2>Add photos and files</h2>
+          <div className="card-head">
+            <h2>Add photos and files</h2>
+            <Link to={`/admin/import?project=${projectId}`}>Add a whole folder or iCloud album</Link>
+          </div>
           <FilePicker
             wholePage
             label="Choose photos or files"

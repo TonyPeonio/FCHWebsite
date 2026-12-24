@@ -2,6 +2,7 @@ import imageCompression from "browser-image-compression";
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
 import { fastJpeg } from "./images";
+import { heicToJpeg, preparePhoto, resizePhoto, SHRINKABLE, THUMB_SIZE } from "./photoPrep";
 import { withDefaults, type SiteContent } from "./siteContent";
 import type {
   CalendarProject,
@@ -132,7 +133,6 @@ export async function deleteEvent(id: string) {
 const safeName = (name: string) =>
   name.normalize("NFKD").replace(/[^\w.\-]+/g, "_").replace(/_+/g, "_").slice(-100) || "file";
 
-const SHRINKABLE = ["image/jpeg", "image/png", "image/webp"];
 const UPLOAD_TIMEOUT_MS = 3 * 60_000;
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 
@@ -170,27 +170,6 @@ function resize(file: File, maxSizeMB: number, maxWidthOrHeight: number, fileTyp
   return Promise.race([out, timeout]);
 }
 
-const isHeic = (file: File) => /^image\/hei[cf]/.test(file.type) || /\.hei[cf]$/i.test(file.name);
-
-/**
- * iPhone photos saved as HEIC (e.g. from iCloud on a PC) can't be shown by most browsers, so they're
- * turned into JPEGs first. The converter is only downloaded when one turns up; on any trouble the
- * original goes up unchanged, as before.
- */
-async function heicToJpeg(file: File): Promise<File> {
-  if (!isHeic(file)) return file;
-  try {
-    const { heicTo } = await import("heic-to");
-    const blob = await Promise.race([
-      heicTo({ blob: file, type: "image/jpeg", quality: 0.9 }),
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), 30_000)),
-    ]);
-    return new File([blob], file.name.replace(/\.hei[cf]$/i, "") + ".jpg", { type: "image/jpeg" });
-  } catch {
-    return file;
-  }
-}
-
 /** Shrinks big photos before upload; otherwise uploads the original (the bucket takes 50 MB). */
 async function shrinkIfImage(file: File, onProgress?: (percent: number) => void): Promise<File> {
   if (!SHRINKABLE.includes(file.type) || file.size < 1_000_000) return file;
@@ -212,21 +191,30 @@ async function shrinkIfImage(file: File, onProgress?: (percent: number) => void)
 async function storeFile(original: File, folder: string, onProgress?: (fraction: number) => void) {
   // Getting a photo ready (converting, shrinking) is the first part of the bar; sending it is the rest.
   const PREPARED = 0.15;
-  const file = await heicToJpeg(original);
-  const upload = await shrinkIfImage(file, (percent) => onProgress?.((percent / 100) * PREPARED * 0.9));
+  let file = await heicToJpeg(original);
+  let upload = file;
+  let thumb: Blob | null = null;
+  // Photos (JPEGs, which is what phones take) are scaled down and given a thumbnail in the
+  // background, in one go. PNG and WebP keep their format, so they go the slower way.
+  const photo = file.type === "image/jpeg" ? await preparePhoto(file) : null;
+  if (photo) {
+    file = upload = photo.full;
+    thumb = photo.thumb;
+  } else {
+    upload = await shrinkIfImage(file, (percent) => onProgress?.((percent / 100) * PREPARED * 0.9));
+    if (SHRINKABLE.includes(upload.type)) thumb = (await resizePhoto(upload, [THUMB_SIZE]))?.[0] ?? (await resize(upload, 0.06, 480, "image/jpeg"));
+  }
   // Checked here so a phone doesn't spend minutes sending a file the server will refuse.
   if (upload.size > MAX_FILE_BYTES) throw new Error("It's larger than 50 MB");
-  const thumb = SHRINKABLE.includes(upload.type) ? ((await fastJpeg(upload, 480, 0.72)) ?? (await resize(upload, 0.06, 480, "image/jpeg"))) : null;
   const id = crypto.randomUUID();
   const path = `${folder}/${id}-${safeName(file.name)}`;
   let thumbPath: string | null = thumb ? `${folder}/thumbs/${id}.jpg` : null;
   const { urls } = await files<{ urls: Record<string, string> }>({ action: "upload", paths: [path, ...(thumbPath ? [thumbPath] : [])] });
   onProgress?.(PREPARED);
+  // The photo and its thumbnail go up side by side. Without a thumbnail the grid just shows the full photo.
+  const thumbSent = thumb && thumbPath ? putFile(urls[thumbPath], thumb, "image/jpeg").then(() => true, () => false) : Promise.resolve(false);
   await putFile(urls[path], upload, upload.type, (f) => onProgress?.(PREPARED + f * (0.97 - PREPARED)), UPLOAD_TIMEOUT_MS);
-  if (thumb && thumbPath) {
-    // Without a thumbnail the grid just shows the full photo.
-    await putFile(urls[thumbPath], thumb, "image/jpeg").catch(() => (thumbPath = null));
-  }
+  if (!(await thumbSent)) thumbPath = null;
   const row = { storage_path: path, thumb_path: thumbPath, file_name: file.name, mime_type: upload.type || null, size_bytes: upload.size };
   const discard = () => removeFiles([path, ...(thumbPath ? [thumbPath] : [])]).catch(() => {});
   return { path, row, discard };
@@ -315,7 +303,7 @@ export interface UploadProgress {
   fraction: number;
 }
 
-const UPLOADS_AT_ONCE = 3;
+const UPLOADS_AT_ONCE = 4;
 
 /**
  * Uploads files a few at a time, carrying on past any that fail; returns the failures (in the
@@ -364,13 +352,26 @@ export async function deleteProject(id: string) {
 }
 
 export async function fetchDocuments(filter: { projectId?: string; selectionId?: string } = {}): Promise<Doc[]> {
-  let q = supabase.from("documents").select("*").order("created_at", { ascending: false });
-  // Rows without a project were the old photo dump; keep them out of every list.
-  q = q.not("project_id", "is", null);
-  if (filter.projectId) q = q.eq("project_id", filter.projectId);
-  if (filter.selectionId) q = q.eq("selection_id", filter.selectionId);
-  return check(await q);
+  // The database hands back at most 1,000 rows at a time, and a project with imported photos can
+  // have more, so keep asking until a page comes back short.
+  const PAGE = 1000;
+  const rows: Doc[] = [];
+  for (let from = 0; ; from += PAGE) {
+    let q = supabase.from("documents").select("*").order("created_at", { ascending: false }).order("id");
+    // Rows without a project were the old photo dump; keep them out of every list.
+    q = q.not("project_id", "is", null);
+    if (filter.projectId) q = q.eq("project_id", filter.projectId);
+    if (filter.selectionId) q = q.eq("selection_id", filter.selectionId);
+    const page = check<Doc[]>(await q.range(from, from + PAGE - 1));
+    rows.push(...page);
+    if (page.length < PAGE) break;
+  }
+  // Newest first, by when a photo was taken where that's known (imported photos), else when added.
+  return rows.sort((a, b) => docDate(b).localeCompare(docDate(a)));
 }
+
+/** The date a photo or file is sorted and shown by. */
+export const docDate = (d: Pick<Doc, "taken_at" | "created_at">) => d.taken_at ?? d.created_at;
 
 export async function deleteDocument(doc: Doc) {
   check(await supabase.from("documents").delete().eq("id", doc.id));
@@ -404,8 +405,180 @@ export async function deleteDocuments(docs: Doc[]) {
 /** Returns a map of storage path -> download link good for an hour (only paths the caller may see). */
 export async function signedUrls(area: FileArea, paths: string[]): Promise<Record<string, string>> {
   const unique = [...new Set(paths.filter(Boolean))];
-  if (!unique.length) return {};
-  return (await files<{ urls: Record<string, string> }>({ action: "sign", area, paths: unique })).urls;
+  // The server takes up to 500 paths in one request, so longer lists are asked for in parts.
+  const parts: string[][] = [];
+  for (let i = 0; i < unique.length; i += 400) parts.push(unique.slice(i, i + 400));
+  const answers = await Promise.all(parts.map((part) => files<{ urls: Record<string, string> }>({ action: "sign", area, paths: part })));
+  return Object.assign({}, ...answers.map((a) => a.urls));
+}
+
+// ---------------------------------------------------------------- importing folders of photos
+// Used by the Import photos page (src/app/pages/admin/Import.tsx, run by src/app/importEngine.ts).
+// Thousands of photos go through here, so the server is asked for upload links a hundred photos at
+// a time and told about finished photos a batch at a time, instead of once per photo.
+
+/** A reserved place for one photo: where it and its thumbnail will be stored, and links to send them to. */
+export interface ImportSlot {
+  path: string;
+  thumbPath: string;
+  url: string;
+  thumbUrl: string;
+  /** When the links were made (they stop working after 15 minutes). */
+  signedAt: number;
+}
+
+/** A photo that has been sent and is ready to be listed in its project. */
+export interface ImportedPhoto {
+  slot: ImportSlot;
+  fileName: string;
+  sizeBytes: number;
+  hasThumb: boolean;
+  takenAt: string | null;
+  sourceKey: string;
+  caption?: string | null;
+}
+
+/** Reserves a place for each named photo in the project (up to 200 names at a time). */
+export async function reserveImportSlots(projectId: string, names: string[]): Promise<ImportSlot[]> {
+  const places = names.map((name) => {
+    const id = crypto.randomUUID();
+    return { path: `${projectId}/docs/${id}-${safeName(name)}`, thumbPath: `${projectId}/docs/thumbs/${id}.jpg` };
+  });
+  const { urls } = await files<{ urls: Record<string, string> }>({ action: "upload", paths: places.flatMap((p) => [p.path, p.thumbPath]) });
+  const signedAt = Date.now();
+  return places.map((p) => ({ ...p, url: urls[p.path], thumbUrl: urls[p.thumbPath], signedAt }));
+}
+
+/** Sends a prepared photo and its thumbnail to their reserved place; says whether the thumbnail made it. */
+export async function sendImported(slot: ImportSlot, full: Blob, thumb: Blob, onProgress?: (fraction: number) => void): Promise<{ hasThumb: boolean }> {
+  const thumbSent = putFile(slot.thumbUrl, thumb, "image/jpeg", undefined, UPLOAD_TIMEOUT_MS).then(() => true, () => false);
+  await putFile(slot.url, full, "image/jpeg", onProgress, UPLOAD_TIMEOUT_MS);
+  return { hasThumb: await thumbSent };
+}
+
+/** Lists sent photos in their project, all in one request. */
+export async function saveImported(projectId: string, photos: ImportedPhoto[], opts: { clientVisible: boolean }): Promise<void> {
+  if (!photos.length) return;
+  const rows = photos.map((p) => ({
+    project_id: projectId,
+    storage_path: p.slot.path,
+    thumb_path: p.hasThumb ? p.slot.thumbPath : null,
+    file_name: p.fileName,
+    mime_type: "image/jpeg",
+    size_bytes: p.sizeBytes,
+    kind: "photo" as const,
+    caption: p.caption || null,
+    client_visible: opts.clientVisible,
+    taken_at: p.takenAt,
+    source_key: p.sourceKey,
+  }));
+  const { error } = await supabase.from("documents").insert(rows);
+  if (error) throw new Error(importProblem(error));
+}
+
+/** Removes photos that were sent but couldn't be listed, so they don't sit there taking up space. */
+export async function discardImported(slots: ImportSlot[]): Promise<void> {
+  await removeFiles(slots.flatMap((s) => [s.path, s.thumbPath])).catch(() => {});
+}
+
+/** The source keys already in a project, so the same photos aren't imported twice. */
+export async function fetchSourceKeys(projectId: string): Promise<string[]> {
+  const PAGE = 1000;
+  const keys: string[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from("documents")
+      .select("source_key")
+      .eq("project_id", projectId)
+      .not("source_key", "is", null)
+      .order("id")
+      .range(from, from + PAGE - 1);
+    if (error) throw new Error(importProblem(error));
+    keys.push(...(data as { source_key: string }[]).map((r) => r.source_key));
+    if (data.length < PAGE) break;
+  }
+  return keys;
+}
+
+// ---------------------------------------------------------------- shared iCloud albums
+// A shared album's public link (icloud.com/sharedalbum/#...) can be imported like a folder. Apple's
+// album service can't be called from a web page, so the "icloud-album" server function asks for us.
+
+export interface AlbumPhoto {
+  id: string;
+  /** Which copy to download: the largest Apple keeps (about 2048 pixels on the long side). */
+  checksum: string;
+  /** The smallest copy, for a quick look. */
+  preview: string;
+  size: number;
+  takenAt: string | null;
+  caption: string;
+}
+export interface Album {
+  token: string;
+  host: string;
+  name: string;
+  photos: AlbumPhoto[];
+  /** Videos in the album, which aren't imported. */
+  videos: number;
+}
+
+export const looksLikeAlbumLink = (text: string) => /icloud\.com\/sharedalbum\/[^#\s]*#\w{8,}/i.test(text);
+
+/** What's in the album behind a link. */
+export function listAlbum(link: string): Promise<Album> {
+  return callFunction<Album>("icloud-album", { action: "list", link });
+}
+
+/** Download links for up to 50 photos (or their previews), by checksum. They last about an hour. */
+export async function albumPhotoUrls(album: Pick<Album, "token" | "host">, photos: { id: string; checksum: string }[]): Promise<Record<string, string>> {
+  if (!photos.length) return {};
+  return (await callFunction<{ urls: Record<string, string> }>("icloud-album", { action: "urls", token: album.token, host: album.host, photos })).urls;
+}
+
+// Whether this browser may fetch photos straight from Apple. Unknown until tried; if Apple says
+// no, every photo comes by way of our server function instead (slower, but it always works).
+let albumDirect: boolean | null = null;
+
+/** Downloads one album photo as a file. */
+export async function fetchAlbumPhoto(url: string, name: string): Promise<File> {
+  let blob: Blob | null = null;
+  if (albumDirect !== false) {
+    try {
+      const res = await fetch(url, { referrerPolicy: "no-referrer" });
+      if (res.ok) blob = await res.blob();
+      albumDirect = true;
+    } catch {
+      // Not allowed from a web page (or the connection dropped; then the next photo tries again).
+      if (navigator.onLine && albumDirect === null) albumDirect = false;
+    }
+  }
+  if (!blob) {
+    const { data, error } = await supabase.functions.invoke("icloud-album", { body: { action: "photo", url } });
+    if (error || !(data instanceof Blob)) throw new Error("Apple didn't send that photo.");
+    blob = data;
+  }
+  const type = imageTypeOf(new Uint8Array(await blob.slice(0, 12).arrayBuffer()));
+  if (!type || blob.size < 500) throw new Error("Apple didn't send that photo.");
+  const ext = type === "image/jpeg" ? "jpg" : type.split("/")[1];
+  return new File([blob], `${name}.${ext}`, { type });
+}
+
+/** The kind of picture, from the first bytes of the file. */
+function imageTypeOf(b: Uint8Array): string | null {
+  const text = String.fromCharCode(...b);
+  if (b[0] === 0xff && b[1] === 0xd8) return "image/jpeg";
+  if (text.startsWith("\x89PNG")) return "image/png";
+  if (text.startsWith("RIFF") && text.slice(8, 12) === "WEBP") return "image/webp";
+  if (text.slice(4, 8) === "ftyp") return "image/heic";
+  return null;
+}
+
+/** Explains the one setup mistake that stops importing: the database change it needs isn't there yet. */
+function importProblem(error: { message: string; code?: string }): string {
+  if (error.code === "42703" || error.code === "PGRST204" || /source_key|taken_at/.test(error.message))
+    return 'The portal\'s database needs its latest update before photos can be imported. Whoever looks after the portal can apply it (see the README, "Importing folders of photos").';
+  return plain(error.message);
 }
 
 export interface FileUsage {

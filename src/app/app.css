@@ -330,6 +330,7 @@ legend { font-size: .9rem; font-weight: 600; color: var(--ink); padding: 0 4px; 
 /* Photos & files */
 .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-bottom: 12px; }
 .photo-grid figure { margin: 0; min-width: 0; }
+.show-more { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; margin: 0 0 16px; font-size: .9rem; }
 .photo-btn { position: relative; display: block; width: 100%; padding: 0; border: 0; border-radius: 8px; overflow: hidden; background: #e9e8e4; cursor: zoom-in; }
 .photo-btn[aria-pressed] { cursor: pointer; }
 .photo-grid img, .img-ph { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: #e9e8e4; transition: transform .25s; }
@@ -503,3 +504,53 @@ a.badge:hover { text-decoration: underline; }
 /* The save bar stays at the bottom of the Website page; keep the field being edited clear of it. */
 html:has(.save-bar) { scroll-padding-bottom: 130px; }
 .load-failed { width: min(460px, 100% - 32px); }
+
+/* ---------- Import photos (src/app/pages/admin/Import.tsx) ---------- */
+.import-choose .drop-zone p { margin: 0; }
+.import-album { margin-top: 18px; }
+.import-album label { margin-bottom: 5px; }
+.import-album-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.import-album-row input { flex: 1 1 260px; margin: 0; }
+.import-album .notice { margin-bottom: 0; }
+.import-scan { margin-top: 16px; }
+.import-scan p { margin: 0 0 6px; }
+.import-help { margin-top: 16px; font-size: .92rem; }
+.import-help summary { cursor: pointer; font-weight: 700; color: var(--ink); width: fit-content; }
+.import-help ul { margin: 10px 0 0; padding-left: 20px; color: var(--text); }
+.import-help li { margin-bottom: 8px; max-width: 78ch; }
+.import-list-head { margin-top: 28px; }
+.import-groups { list-style: none; margin: 0 0 20px; padding: 0; display: grid; gap: 14px; }
+.import-group { margin: 0; padding: 18px 20px; }
+.import-group.skipped { opacity: .62; box-shadow: none; }
+.import-group h3 { margin: 0 0 2px; font-size: 1.2rem; overflow-wrap: anywhere; }
+.import-group h3 .badge { vertical-align: middle; margin-right: 4px; }
+.import-group p { margin: 0; }
+.import-group-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; }
+.import-group-head > div:first-child { min-width: 0; flex: 1 1 220px; }
+.import-thumbs { display: flex; gap: 5px; }
+.import-thumb { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 6px; overflow: hidden; background: #e9e8e4; color: #a8a59c; flex: none; }
+.import-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.import-group-controls { display: flex; align-items: flex-end; gap: 10px 22px; flex-wrap: wrap; }
+.import-group-controls label { margin: 0; }
+.import-group-controls label:first-child { flex: 0 1 340px; }
+.import-group-controls select { margin-bottom: 0; }
+.import-group-controls label.check { padding-bottom: 9px; }
+.import-group-controls ~ p { margin-top: 10px; }
+.import-group .notice.small { padding: 7px 12px; }
+.import-group-more { display: flex; gap: 6px 18px; flex-wrap: wrap; }
+.import-bar { justify-content: space-between; }
+.import-bar-text { display: flex; flex-direction: column; min-width: 0; }
+.import-run h2 { margin-top: 0; }
+.import-run-count { margin: 0 0 8px; font-size: 1.1rem; }
+.import-run progress { height: 14px; margin-bottom: 16px; }
+.import-run .btn-row { margin-bottom: 16px; }
+.import-jobs { margin-bottom: 14px; }
+.import-failed { margin: 0 0 16px; }
+.import-failed summary { cursor: pointer; font-weight: 700; color: var(--error); }
+.import-failed ul { margin: 8px 0 0; padding-left: 20px; max-height: 260px; overflow: auto; font-size: .9rem; overflow-wrap: anywhere; }
+.import-pill { display: inline-flex; align-items: center; gap: 7px; margin-bottom: 14px; padding: 6px 14px; border-radius: 99px; background: #eef3f8; border: 1px solid #cbd9e6; color: #2c4a66; font-size: .88rem; font-weight: 700; text-decoration: none; }
+.import-pill:hover { background: #e2ebf3; }
+@media (max-width: 560px) {
+  .import-thumb { width: 46px; height: 46px; }
+  .import-bar .btn { width: 100%; }
+}
