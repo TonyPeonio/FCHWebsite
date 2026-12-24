@@ -157,7 +157,17 @@ function putFile(url: string, body: Blob, contentType: string, onProgress?: (fra
   });
 }
 
-const removeFiles = (paths: string[]) => (paths.length ? files({ action: "delete", paths }) : Promise.resolve());
+/** Deletes stored files, a few hundred at a time (the server takes up to 500 paths in one request). */
+async function removeFiles(paths: string[]) {
+  for (let i = 0; i < paths.length; i += 400) await files({ action: "delete", paths: paths.slice(i, i + 400) });
+}
+
+/** Splits a long list up, for requests that can only carry so much. */
+function inParts<T>(list: T[], size: number): T[][] {
+  const parts: T[][] = [];
+  for (let i = 0; i < list.length; i += size) parts.push(list.slice(i, i + size));
+  return parts;
+}
 
 /**
  * Resizes an image, or gives null on any trouble or after 20 s so callers can fall back.
@@ -213,7 +223,13 @@ async function storeFile(original: File, folder: string, onProgress?: (fraction:
   onProgress?.(PREPARED);
   // The photo and its thumbnail go up side by side. Without a thumbnail the grid just shows the full photo.
   const thumbSent = thumb && thumbPath ? putFile(urls[thumbPath], thumb, "image/jpeg").then(() => true, () => false) : Promise.resolve(false);
-  await putFile(urls[path], upload, upload.type, (f) => onProgress?.(PREPARED + f * (0.97 - PREPARED)), UPLOAD_TIMEOUT_MS);
+  try {
+    await putFile(urls[path], upload, upload.type, (f) => onProgress?.(PREPARED + f * (0.97 - PREPARED)), UPLOAD_TIMEOUT_MS);
+  } catch (err) {
+    // The photo didn't make it, so its thumbnail (which may have) isn't left behind.
+    if (thumbPath && (await thumbSent)) await removeFiles([thumbPath]).catch(() => {});
+    throw err;
+  }
   if (!(await thumbSent)) thumbPath = null;
   const row = { storage_path: path, thumb_path: thumbPath, file_name: file.name, mime_type: upload.type || null, size_bytes: upload.size };
   const discard = () => removeFiles([path, ...(thumbPath ? [thumbPath] : [])]).catch(() => {});
@@ -366,8 +382,11 @@ export async function fetchDocuments(filter: { projectId?: string; selectionId?:
     rows.push(...page);
     if (page.length < PAGE) break;
   }
+  // Photos added while the pages were being read (an import in progress) push the rest down, so a
+  // row can turn up on two pages: each is kept once.
+  const once = [...new Map(rows.map((d) => [d.id, d])).values()];
   // Newest first, by when a photo was taken where that's known (imported photos), else when added.
-  return rows.sort((a, b) => docDate(b).localeCompare(docDate(a)));
+  return once.sort((a, b) => docDate(b).localeCompare(docDate(a)));
 }
 
 /** The date a photo or file is sorted and shown by. */
@@ -393,13 +412,16 @@ export async function updateDocument(id: string, fields: { caption?: string | nu
 
 /** Owner: the same change to many files at once (e.g. put a whole selection of photos on the website). */
 export async function updateDocuments(ids: string[], fields: { client_visible?: boolean; show_on_website?: boolean }) {
-  if (ids.length) check(await supabase.from("documents").update(fields).in("id", ids));
+  // A long list of ids doesn't fit in one request (hundreds of photos can be selected at once).
+  for (const part of inParts(ids, 150)) check(await supabase.from("documents").update(fields).in("id", part));
 }
 
 export async function deleteDocuments(docs: Doc[]) {
-  if (!docs.length) return;
-  check(await supabase.from("documents").delete().in("id", docs.map((d) => d.id)));
-  await removeFiles(docs.flatMap((d) => [d.storage_path, ...(d.thumb_path ? [d.thumb_path] : [])]));
+  // A part at a time: its rows, then its files, so a failure partway leaves the rest untouched.
+  for (const part of inParts(docs, 150)) {
+    check(await supabase.from("documents").delete().in("id", part.map((d) => d.id)));
+    await removeFiles(part.flatMap((d) => [d.storage_path, ...(d.thumb_path ? [d.thumb_path] : [])]));
+  }
 }
 
 /** Returns a map of storage path -> download link good for an hour (only paths the caller may see). */
@@ -472,7 +494,9 @@ export async function saveImported(projectId: string, photos: ImportedPhoto[], o
     taken_at: p.takenAt,
     source_key: p.sourceKey,
   }));
-  const { error } = await supabase.from("documents").insert(rows);
+  // Safe to repeat: if an earlier try got through but its answer was lost (a dropped connection),
+  // the rows already there are left alone instead of failing the whole batch.
+  const { error } = await supabase.from("documents").upsert(rows, { onConflict: "storage_path", ignoreDuplicates: true });
   if (error) throw new Error(importProblem(error));
 }
 

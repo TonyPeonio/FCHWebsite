@@ -377,6 +377,7 @@ export async function sendImported(slot: ImportSlot, full: Blob, thumb: Blob, on
 export async function saveImported(projectId: string, photos: ImportedPhoto[], opts: { clientVisible: boolean }): Promise<void> {
   requireOwner();
   for (const p of photos) {
+    if (db.documents.some((d) => d.storage_path === p.slot.path)) continue; // safe to repeat, as the real one is
     addDoc({
       project_id: projectId,
       storage_path: p.slot.path,

@@ -12,7 +12,7 @@ import { readPhotoMeta } from "../../../lib/photoMeta";
 import { isHeic, resizePhoto } from "../../../lib/photoPrep";
 import type { Project } from "../../../lib/types";
 import { albumLoader } from "../../importAlbum";
-import { byDateTaken, dateSpan, groupByFolder, guessProject, isClutter, isPhotoFile, sourceKeyOf, splitByPlace, type Picked, type PlanGroup, type PlanPhoto } from "../../importPlan";
+import { byDateTaken, dateSpan, groupByFolder, guessProject, isClutter, isPhotoFile, mainPlace, nearestSpot, sourceKeyOf, splitByPlace, type Picked, type PlanGroup, type PlanPhoto } from "../../importPlan";
 import { beginImport, clearImport, isOver, useCurrentImport, type CurrentImport, type RunJob } from "../../importRun";
 import { fmtDate, useProjects } from "../../hooks";
 import { Icon, LoadError, Loading, useToast } from "../../components/ui";
@@ -23,8 +23,8 @@ const SKIP = "skip";
 interface Group extends PlanGroup {
   /** "" = not chosen yet, "skip", or a project's id. */
   dest: string;
-  /** The project was picked for the owner because its name matches the folder's. */
-  guessed?: boolean;
+  /** The project was picked for the owner: its name matches the folder's, or its photos were taken at the same spot. */
+  guessed?: "name" | "place" | false;
   clientVisible: boolean;
   /** Set on the parts of a folder that was sorted by place, so it can be put back together. */
   splitFrom?: { key: string; name: string; loose?: boolean };
@@ -42,16 +42,21 @@ function spanText(photos: PlanPhoto[]): string {
   return from === to ? from : `${from} to ${to}`;
 }
 
-/** What the owner chose last time for a project (the album link and who can see the photos), kept on this device. */
+type Remembered = { album?: string; clientVisible?: boolean; place?: { lat: number; lng: number } };
+/**
+ * What's known about a project from earlier imports, kept on this device only: the album link, who
+ * could see the photos, and where its photos were taken (so later photos from the same spot can be
+ * matched to it; the stored photos themselves don't keep their location).
+ */
 const memory = {
-  read(projectId: string | null): { album?: string; clientVisible?: boolean } {
+  read(projectId: string | null): Remembered {
     try {
       return projectId ? JSON.parse(localStorage.getItem(`fch-import:${projectId}`) ?? "{}") : {};
     } catch {
       return {};
     }
   },
-  write(projectId: string, value: { album?: string; clientVisible?: boolean }) {
+  write(projectId: string, value: Remembered) {
     try {
       localStorage.setItem(`fch-import:${projectId}`, JSON.stringify({ ...memory.read(projectId), ...value }));
     } catch {
@@ -98,6 +103,18 @@ export function Import() {
   // Opened from a project's page: everything goes to that project unless the owner says otherwise.
   const forProject = projects.data?.find((p) => p.id === params.get("project")) ?? null;
 
+  // A file dropped anywhere on this page must never make the browser open it instead: that would
+  // leave the portal, and end an import that's running. (While choosing, the drop is picked up below.)
+  useEffect(() => {
+    const keepPage = (e: DragEvent) => e.dataTransfer?.types.includes("Files") && e.preventDefault();
+    window.addEventListener("dragover", keepPage);
+    window.addEventListener("drop", keepPage);
+    return () => {
+      window.removeEventListener("dragover", keepPage);
+      window.removeEventListener("drop", keepPage);
+    };
+  }, []);
+
   return (
     <div className="page import-page">
       <Link to={forProject ? `/admin/projects/${forProject.id}?tab=files` : "/admin/projects"} className="back-link">
@@ -106,10 +123,13 @@ export function Import() {
       <h1>Import photos</h1>
       {current ? (
         <RunView current={current} />
-      ) : projects.isError ? (
-        <LoadError what="your projects" onRetry={() => projects.refetch()} />
       ) : !projects.data ? (
-        <Loading />
+        // Only when there's nothing to show: a refresh that fails later mustn't throw the list away.
+        projects.isError ? (
+          <LoadError what="your projects" onRetry={() => projects.refetch()} />
+        ) : (
+          <Loading />
+        )
       ) : (
         <Plan projects={projects.data} forProject={forProject} />
       )}
@@ -118,21 +138,47 @@ export function Import() {
 }
 
 // ---------------------------------------------------------------- choosing and checking
+/**
+ * The list being checked, kept while the owner looks at another page and comes back. (Reloading
+ * the page still starts afresh: the browser lets go of the chosen files then.)
+ */
+let kept: { projectId: string | null; groups: Group[]; leftOut: number; seen: Set<string> } | null = null;
+
 function Plan({ projects, forProject }: { projects: Project[]; forProject: Project | null }) {
   const qc = useQueryClient();
   const toast = useToast();
   const remembered = useMemo(() => memory.read(forProject?.id ?? null), [forProject?.id]);
-  const [groups, setGroups] = useState<Group[]>([]);
+  const forId = forProject?.id ?? null;
+  const before = kept?.projectId === forId ? kept : null;
+  const [groups, setGroups] = useState<Group[]>(() => before?.groups ?? []);
   const [scan, setScan] = useState<{ done: number; total: number } | null>(null);
-  const [leftOut, setLeftOut] = useState(0);
+  const [leftOut, setLeftOut] = useState(() => before?.leftOut ?? 0);
   const [over, setOver] = useState(false);
   const [link, setLink] = useState(remembered.album ?? "");
   const [album, setAlbum] = useState<{ busy: boolean; problem: string | null }>({ busy: false, problem: null });
   const [creatingFor, setCreatingFor] = useState<string | null>(null);
   const folderInput = useRef<HTMLInputElement>(null);
   const photosInput = useRef<HTMLInputElement>(null);
-  const seen = useRef(new Set<string>());
+  const seen = useRef(before?.seen ?? new Set<string>());
   const busy = !!scan || album.busy;
+  const onPage = useRef(true);
+  useEffect(() => {
+    onPage.current = true;
+    return () => {
+      onPage.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    kept = groups.length ? { projectId: forId, groups, leftOut, seen: seen.current } : null;
+  }, [groups, leftOut, forId]);
+  // Closing or reloading the tab would lose a list that may have taken a while to sort out.
+  const listed = groups.length > 0;
+  useEffect(() => {
+    if (!listed) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [listed]);
   // Phones and tablets: nothing can be dragged, and iPhones can't hand over a whole folder.
   const canPickFolder = useMemo(() => "webkitdirectory" in HTMLInputElement.prototype && !/iPhone|iPad|iPod/.test(navigator.userAgent), []);
   const touch = useMemo(() => window.matchMedia?.("(pointer: coarse)").matches ?? false, []);
@@ -142,7 +188,25 @@ function Plan({ projects, forProject }: { projects: Project[]; forProject: Proje
 
   const startingPoint = (name: string, loose?: boolean): Pick<Group, "dest" | "guessed" | "clientVisible"> => {
     const guess = forProject || loose ? null : guessProject(name, projects);
-    return { dest: forProject?.id ?? guess ?? "", guessed: !!guess, clientVisible: remembered.clientVisible ?? false };
+    return { dest: forProject?.id ?? guess ?? "", guessed: guess ? "name" : false, clientVisible: remembered.clientVisible ?? false };
+  };
+  /** Spots where a project's photos are known to have been taken: from groups on the list already headed for one, and from earlier imports. */
+  const knownSpots = (list: Group[]) => [
+    ...list.flatMap((g) => {
+      const at = projects.some((p) => p.id === g.dest) ? (g.place ?? mainPlace(g.photos)) : null;
+      return at ? [{ id: g.dest, ...at }] : [];
+    }),
+    ...projects.flatMap((p) => {
+      const at = memory.read(p.id).place;
+      return at && Number.isFinite(at.lat) && Number.isFinite(at.lng) ? [{ id: p.id, ...at }] : [];
+    }),
+  ];
+  /** For a group with no project yet: the one whose photos were taken at the same spot, if any. */
+  const matchByPlace = (g: Group, others: Group[]): Group => {
+    if (g.dest) return g;
+    const at = g.place ?? mainPlace(g.photos);
+    const spot = at ? nearestSpot(at, knownSpots(others)) : null;
+    return spot ? { ...g, dest: spot.id, guessed: "place" } : g;
   };
 
   const addPicked = async (picked: Picked[]) => {
@@ -180,6 +244,12 @@ function Plan({ projects, forProject }: { projects: Project[]; forProject: Proje
         }
       }),
     );
+    // The owner went to another page before these were read: they were never listed, so they
+    // aren't remembered as "already on the list" either.
+    if (!onPage.current) {
+      for (const p of fresh) seen.current.delete(`${p.path}|${sourceKeyOf(p.file)}`);
+      return;
+    }
     const folders = groupByFolder(read);
     setGroups((prev) => {
       const nextGroups = [...prev];
@@ -188,7 +258,7 @@ function Plan({ projects, forProject }: { projects: Project[]; forProject: Proje
         const added = folder.items.map((i) => i.photo);
         const at = nextGroups.findIndex((g) => g.key === key);
         if (at >= 0) nextGroups[at] = { ...nextGroups[at], photos: [...nextGroups[at].photos, ...added].sort(byDateTaken) };
-        else nextGroups.push({ key, name: folder.name, loose: folder.loose, photos: added.sort(byDateTaken), ...startingPoint(folder.name, folder.loose) });
+        else nextGroups.push(matchByPlace({ key, name: folder.name, loose: folder.loose, photos: added.sort(byDateTaken), ...startingPoint(folder.name, folder.loose) }, nextGroups));
       }
       return nextGroups;
     });
@@ -231,6 +301,10 @@ function Plan({ projects, forProject }: { projects: Project[]; forProject: Proje
   // Folders can be dropped anywhere on the page.
   const addRef = useRef(addPicked);
   addRef.current = addPicked;
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
   useEffect(() => {
     const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
     const enter = (e: DragEvent) => {
@@ -245,6 +319,8 @@ function Plan({ projects, forProject }: { projects: Project[]; forProject: Proje
       if (!hasFiles(e) || !e.dataTransfer) return;
       e.preventDefault();
       setOver(false);
+      // One lot at a time: a second drop while the first is still being read would muddle the count.
+      if (busyRef.current) return toastRef.current("Still reading the last lot. Drop these again in a moment.", "error");
       void addRef.current(await filesFromDrop(e.dataTransfer));
     };
     window.addEventListener("dragover", enter);
@@ -264,11 +340,13 @@ function Plan({ projects, forProject }: { projects: Project[]; forProject: Proje
     queries: destIds.map((id) => ({ queryKey: ["source-keys", id], queryFn: () => api.fetchSourceKeys(id), staleTime: 0 })),
   });
   const existingFailed = existing.find((q) => q.isError);
-  const stamp = existing.map((q) => q.dataUpdatedAt).join();
+  // A list that's being fetched again (say, straight after an import) isn't trusted until it's back:
+  // going by the old one would send the photos just imported a second time.
+  const stamp = existing.map((q) => `${q.dataUpdatedAt}${q.isFetching ? "…" : ""}`).join();
   const plan = useMemo(() => {
     // Each project's photos so far, added to as groups claim theirs, so that the same photo in two
     // folders bound for one project is only sent once.
-    const taken = new Map(destIds.map((id, i) => [id, existing[i]?.data ? new Set(existing[i].data) : null]));
+    const taken = new Map(destIds.map((id, i) => [id, existing[i]?.data && !existing[i].isFetching ? new Set(existing[i].data) : null]));
     return groups.map((g) => {
       const keys = isProject(g.dest) ? taken.get(g.dest) : undefined;
       if (!keys) return { fresh: [] as PlanPhoto[], already: 0, checked: !isProject(g.dest) };
@@ -290,7 +368,12 @@ function Plan({ projects, forProject }: { projects: Project[]; forProject: Proje
   const destCount = new Set(groups.filter((_, i) => plan[i].fresh.length).map((g) => g.dest)).size;
   const nameOf = (id: string) => projects.find((p) => p.id === id)?.name ?? "the project";
 
-  const change = (key: string, fields: Partial<Group>) => setGroups((prev) => prev.map((g) => (g.key === key ? { ...g, ...fields } : g)));
+  const change = (key: string, fields: Partial<Group>) =>
+    setGroups((prev) => {
+      const next = prev.map((g) => (g.key === key ? { ...g, ...fields } : g));
+      // A group has just been given a project: groups still waiting that were taken at the same spot follow it.
+      return fields.dest && fields.dest !== SKIP ? next.map((g) => matchByPlace(g, next)) : next;
+    });
 
   const sortByPlace = (g: Group) => {
     const { big, rest } = placesIn(g.photos);
@@ -306,7 +389,10 @@ function Plan({ projects, forProject }: { projects: Project[]; forProject: Proje
     });
     const parts = big.map((p, i) => part(String(i), `Place ${i + 1}`, p.photos, { lat: p.lat, lng: p.lng }));
     if (rest.length) parts.push(part("rest", "Everywhere else", rest));
-    setGroups((prev) => prev.flatMap((other) => (other.key === g.key ? parts : [other])));
+    setGroups((prev) => {
+      const others = prev.filter((other) => other.key !== g.key);
+      return prev.flatMap((other) => (other.key === g.key ? parts.map((p) => (p.place ? matchByPlace(p, others) : p)) : [other]));
+    });
   };
   const putBackTogether = (origin: NonNullable<Group["splitFrom"]>) =>
     setGroups((prev) => {
@@ -321,7 +407,8 @@ function Plan({ projects, forProject }: { projects: Project[]; forProject: Proje
       const photos = plan[i].fresh;
       if (!photos.length) return [];
       const fromAlbum = g.album ? albumLoader(g.album, photos) : null;
-      memory.write(g.dest, { clientVisible: g.clientVisible });
+      const at = g.place ?? mainPlace(g.photos);
+      memory.write(g.dest, { clientVisible: g.clientVisible, ...(at && { place: at }) });
       return [
         {
           label: g.name,
@@ -339,6 +426,7 @@ function Plan({ projects, forProject }: { projects: Project[]; forProject: Proje
       ];
     });
     if (!jobs.length) return;
+    kept = null;
     beginImport(jobs, already, () => void qc.invalidateQueries());
     window.scrollTo(0, 0);
   };
@@ -617,7 +705,11 @@ function GroupCard({
         )}
       </div>
 
-      {g.guessed && isProject && <p className="muted small">Matched to this project by its name. Change it if that isn't right.</p>}
+      {g.guessed && isProject && (
+        <p className="muted small">
+          {g.guessed === "place" ? "Matched to this project because these were taken at the same spot as its other photos." : "Matched to this project by its name."} Change it if that isn't right.
+        </p>
+      )}
       {isProject && !plan.checked && <p className="muted small">Checking what's already in this project…</p>}
       {isProject && plan.checked && plan.already > 0 && (
         <p className="notice info small">
@@ -725,13 +817,30 @@ function RunView({ current }: { current: CurrentImport }) {
     done: jobs.reduce((n, j, i) => (j.projectId === id ? n + progress.jobs[i].done : n), 0),
   }));
 
-  const retry = () => {
-    const again: RunJob[] = jobs.flatMap((job, i) => {
-      const items = progress.failed.filter((f) => f.job === i).map((f) => f.item);
-      return items.length ? [{ ...job, items }] : [];
-    });
-    clearImport();
-    beginImport(again, 0, () => void qc.invalidateQueries());
+  const toast = useToast();
+  const [looking, setLooking] = useState(false);
+  const retry = async () => {
+    setLooking(true);
+    try {
+      // A photo can be reported as failed when it did get there (the connection dropped before
+      // the portal's answer came back), so look at what each project has before sending it again.
+      const ids = [...new Set(progress.failed.map((f) => jobs[f.job].projectId))];
+      const there = new Map(await Promise.all(ids.map(async (id) => [id, new Set(await api.fetchSourceKeys(id))] as const)));
+      const again: RunJob[] = jobs.flatMap((job, i) => {
+        const items = progress.failed.filter((f) => f.job === i && !there.get(job.projectId)?.has(f.item.sourceKey)).map((f) => f.item);
+        return items.length ? [{ ...job, items }] : [];
+      });
+      clearImport();
+      if (again.length) beginImport(again, current.alreadyThere, () => void qc.invalidateQueries());
+      else {
+        void qc.invalidateQueries();
+        toast("Those photos had made it after all. Nothing left to send.");
+      }
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Couldn't check what's already there. Try again.", "error");
+    } finally {
+      setLooking(false);
+    }
   };
 
   if (!over) {
@@ -782,7 +891,8 @@ function RunView({ current }: { current: CurrentImport }) {
 
   return (
     <section className="card import-run">
-      <h2>{progress.state === "stopped" ? "Import stopped" : progress.failed.length ? "Import finished, with some left over" : "Import finished"}</h2>
+      {/* Stopped just as the last photo went through: nothing was left behind, so it simply finished. */}
+      <h2>{progress.state === "stopped" && progress.done < progress.total ? "Import stopped" : progress.failed.length ? "Import finished, with some left over" : "Import finished"}</h2>
       {progress.problem && (
         <p className="notice error" role="alert">
           {progress.problem}
@@ -820,8 +930,8 @@ function RunView({ current }: { current: CurrentImport }) {
       )}
       <div className="btn-row">
         {progress.failed.length > 0 && !progress.problem && (
-          <button type="button" className="btn primary" onClick={retry}>
-            Try those {progress.failed.length === 1 ? "one" : progress.failed.length.toLocaleString()} again
+          <button type="button" className="btn primary" disabled={looking} onClick={retry}>
+            {looking ? "Checking…" : <>Try those {progress.failed.length === 1 ? "one" : progress.failed.length.toLocaleString()} again</>}
           </button>
         )}
         <button type="button" className={`btn${progress.failed.length && !progress.problem ? "" : " primary"}`} onClick={clearImport}>

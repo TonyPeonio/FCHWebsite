@@ -330,6 +330,8 @@ legend { font-size: .9rem; font-weight: 600; color: var(--ink); padding: 0 4px; 
 /* Photos & files */
 .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-bottom: 12px; }
 .photo-grid figure { margin: 0; min-width: 0; }
+.photo-month { grid-column: 1 / -1; margin: 10px 0 -2px; font-size: 1rem; color: var(--muted); font-weight: 700; }
+.photo-month:first-child { margin-top: 0; }
 .show-more { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; margin: 0 0 16px; font-size: .9rem; }
 .photo-btn { position: relative; display: block; width: 100%; padding: 0; border: 0; border-radius: 8px; overflow: hidden; background: #e9e8e4; cursor: zoom-in; }
 .photo-btn[aria-pressed] { cursor: pointer; }

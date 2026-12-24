@@ -66,9 +66,27 @@ serve(async (req) => {
   if (error) throw error;
 
   const ids = (projects as ProjectRow[]).map((p) => p.id);
-  const findPhotos = (columns: string) =>
-    db.from("documents").select(columns).eq("show_on_website", true).like("mime_type", "image/%").in("project_id", ids).order("created_at").order("id");
-  let found = ids.length ? await findPhotos("project_id, storage_path, thumb_path, caption, created_at, taken_at") : { data: [], error: null };
+  // The database hands back at most 1,000 rows at a time, so keep asking until a page comes back short.
+  const PAGE = 1000;
+  const findPhotos = async (columns: string) => {
+    const rows: unknown[] = [];
+    for (let from = 0; ids.length; from += PAGE) {
+      const { data, error } = await db
+        .from("documents")
+        .select(columns)
+        .eq("show_on_website", true)
+        .like("mime_type", "image/%")
+        .in("project_id", ids)
+        .order("created_at")
+        .order("id")
+        .range(from, from + PAGE - 1);
+      if (error) return { data: null, error };
+      rows.push(...data);
+      if (data.length < PAGE) break;
+    }
+    return { data: rows, error: null };
+  };
+  let found = await findPhotos("project_id, storage_path, thumb_path, caption, created_at, taken_at");
   // A database that hasn't had the photo-import update yet has no taken_at: carry on without it.
   if (found.error) found = await findPhotos("project_id, storage_path, thumb_path, caption, created_at");
   if (found.error) throw found.error;

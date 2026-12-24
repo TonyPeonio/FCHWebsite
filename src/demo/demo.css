@@ -19,6 +19,10 @@
   position: fixed; left: 12px; bottom: 12px; z-index: 40; padding: 4px 10px; border-radius: 99px;
   background: #5c4100; color: #fff; font: 700 .72rem/1.4 Arial, sans-serif; letter-spacing: .08em; pointer-events: none;
 }
+/* Pages with an action bar along the bottom (the website editor, importing photos): the tag moves
+   up out of its way. */
+body:has(.save-bar) .demo-tag { bottom: 96px; }
+
 
 .demo-chooser { text-align: center; }
 .demo-chooser .btn { margin-bottom: 10px; }

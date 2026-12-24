@@ -60,6 +60,7 @@ public/                    Images and CNAME, copied as-is
 supabase/migrations/       Database schema + security rules
 supabase/functions/        Edge functions (Deno / TypeScript)
 supabase/tests/            Security tests (pgTAP)
+tests/import-engine/       Tests for the photo import's sending code (npm run test:import)
 supabase/seed.sql          Local test data
 .github/workflows/         Build + deploy to GitHub Pages
 ```
@@ -152,7 +153,9 @@ owner uses *Projects → Import photos*, or *Add a whole folder or iCloud album*
   project when the folder's name fits one. The owner picks the project (or makes a new one, or
   leaves the group out) and whether clients can see the photos (off unless ticked). A group taken in
   several places, such as a camera-roll dump, can be sorted by place: each spot with five or more
-  photos becomes its own group, with a map link.
+  photos becomes its own group, with a map link. Photos taken at the same spot as a group already
+  headed for a project are matched to that project too, and the spot is remembered on that computer
+  for next time (the stored photos themselves don't keep their location).
 - **Run:** photos are shrunk and sent six at a time, with progress, time left, pause and stop. It
   keeps going while other portal pages are open (a pill at the top of the page leads back to it),
   waits out a dropped connection, and lists anything that failed so it can be tried again.
@@ -163,6 +166,9 @@ owner uses *Projects → Import photos*, or *Add a whole folder or iCloud album*
 - The code: `src/app/pages/admin/Import.tsx` (the page), `src/app/importPlan.ts` (grouping, places,
   matching), `src/app/importEngine.ts` (sending), `src/app/importRun.ts` (keeps a run alive between
   pages), `src/lib/photoMeta.ts` (reads the date and place from a photo).
+- `npm run test:import` runs the sending code against stand-in server calls and checks how it copes
+  with failed photos, rows that won't save, a dropped connection, pausing and stopping
+  (`tests/import-engine/`).
 - **Needs:** the `20261223000000_photo_import.sql` migration (`npx supabase db push`). Until it's
   applied the page says the database needs its update; everything else keeps working without it.
 - **Album links** go through the `icloud-album` function (`npx supabase functions deploy

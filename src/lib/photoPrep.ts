@@ -17,6 +17,10 @@ export const isHeic = (file: File) => /^image\/hei[cf]/.test(file.type) || /\.he
  */
 export async function heicToJpeg(file: File): Promise<File> {
   if (!isHeic(file)) return file;
+  // Two at a time. Converting is heavy work, and an import asks for several photos at once: let
+  // them all start together and the ones at the back run out of time before they've begun.
+  while (heicBusy >= 2) await new Promise<void>((resolve) => heicWaiting.push(resolve));
+  heicBusy++;
   try {
     const { heicTo } = await import("heic-to");
     const blob = await Promise.race([
@@ -26,8 +30,13 @@ export async function heicToJpeg(file: File): Promise<File> {
     return new File([blob], file.name.replace(/\.hei[cf]$/i, "") + ".jpg", { type: "image/jpeg" });
   } catch {
     return file;
+  } finally {
+    heicBusy--;
+    heicWaiting.shift()?.();
   }
 }
+let heicBusy = 0;
+const heicWaiting: (() => void)[] = [];
 
 // ---------------------------------------------------------------- background workers
 type Size = { maxSide: number; quality: number };

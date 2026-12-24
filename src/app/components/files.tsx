@@ -1,6 +1,6 @@
 // Everything to do with photos and files in the portal: the grid and list of what's stored, the
 // full-screen photo viewer, and choosing files to upload (drag and drop, paste, or pick).
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { docDate, type UploadFailure, type UploadProgress } from "../../lib/api";
 import type { Doc } from "../../lib/types";
 import { useAuth } from "../auth";
@@ -57,6 +57,16 @@ export function DocList({ docs, onDelete, onToggleVisible, onToggleWebsite, canD
   const noLink = signed.isError ? "" : signed.isFetching ? "Preparing…" : "Not available right now";
   // The owner sees which photos and files came from the client, so they aren't taken for their own.
   const fromClient = (d: Doc) => isStaff && isFromClient(d);
+  // A long run of photos (a whole job, imported) is easier to find your way around with the month
+  // above each stretch, or the year when there are only a few photos a month. A short list, or one
+  // that's all from the same stretch of time, gets no headings.
+  const labelled = (opts: Intl.DateTimeFormatOptions) => {
+    const labels = images.map((d) => fmtDate(docDate(d), opts));
+    const stretches = new Set(labels).size;
+    return images.length > 24 && stretches > 1 && images.length / stretches >= 6 ? labels : null;
+  };
+  const months = labelled({ month: "long", year: "numeric" }) ?? labelled({ year: "numeric" }) ?? [];
+  const byMonth = months.length > 0;
   const [viewing, setViewing] = useState<string | null>(null);
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -170,11 +180,13 @@ export function DocList({ docs, onDelete, onToggleVisible, onToggleWebsite, canD
 
       {images.length > 0 && (
         <div className="photo-grid">
-          {images.map((d) => {
+          {images.map((d, i) => {
             const isPicked = picked.has(d.id);
             const name = d.caption || d.file_name;
             return (
-              <figure key={d.id} className={`${d.client_visible ? "" : "internal"}${isPicked ? " picked" : ""}`}>
+              <Fragment key={d.id}>
+              {byMonth && months[i] !== months[i - 1] && <h3 className="photo-month">{months[i]}</h3>}
+              <figure className={`${d.client_visible ? "" : "internal"}${isPicked ? " picked" : ""}`}>
                 <button
                   type="button"
                   className="photo-btn"
@@ -203,6 +215,7 @@ export function DocList({ docs, onDelete, onToggleVisible, onToggleWebsite, canD
                   {!selecting && actions(d)}
                 </figcaption>
               </figure>
+              </Fragment>
             );
           })}
         </div>

@@ -145,8 +145,27 @@ export function splitByPlace(photos: PlanPhoto[], radius = 250): { places: Place
   return { places: places.sort((a, b) => b.photos.length - a.photos.length), unplaced };
 }
 
-/** How many separate places a set of photos was taken in (photos with no location aren't counted). */
-export const placeCount = (photos: PlanPhoto[]) => splitByPlace(photos).places.length;
+/** Where a set of photos was taken, when most of the ones that say agree (and at least three do). */
+export function mainPlace(photos: PlanPhoto[]): { lat: number; lng: number } | null {
+  const { places } = splitByPlace(photos);
+  const located = places.reduce((n, p) => n + p.photos.length, 0);
+  const [biggest] = places;
+  return biggest && biggest.photos.length >= 3 && biggest.photos.length * 2 >= located ? { lat: biggest.lat, lng: biggest.lng } : null;
+}
+
+/** The nearest of some known spots within `radius` metres of a place, or null. */
+export function nearestSpot<T extends { lat: number; lng: number }>(place: { lat: number; lng: number }, spots: T[], radius = 300): T | null {
+  let nearest: T | null = null;
+  let nearestDistance = radius;
+  for (const spot of spots) {
+    const d = metresBetween(spot, place);
+    if (d <= nearestDistance) {
+      nearest = spot;
+      nearestDistance = d;
+    }
+  }
+  return nearest;
+}
 
 // ---------------------------------------------------------------- guessing the project
 // Words that say nothing about which job a folder is for.
