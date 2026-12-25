@@ -239,13 +239,33 @@ A few more habits the portal keeps, all in that same file:
 ## Voice assistant ("Ask")
 
 The owner can say or type what she needs ("put the framing inspection for Hartley on Friday at 9")
-and the portal does it after one confirming tap. **It only appears once an AI key has been set**
-(steps below): until then there is no button anywhere and nothing changes for anyone. Clients and
-staff never see it.
+and the portal does it after one confirming tap. Clients and staff never see it.
 
-Where it is: an **Ask** button in the top bar on a computer, and in the middle of the bottom bar on
-a phone. It opens a panel that starts listening straight away; there is always a box to type in
-instead.
+Two things have to be true before it appears:
+
+1. **An AI key has been set** for the `assistant` function (steps below). Until then nothing about
+   it shows anywhere.
+2. **She has turned it on**, with the "Turn on the assistant" button on her home page (or on her
+   Account page, where it can be turned off again). That is remembered per device, so she does it
+   once on her phone and once on her computer.
+
+Once it's on:
+
+- An **Ask** button sits in the top bar on a computer and in the middle of the bottom bar on a
+  phone. It opens a panel that starts listening straight away; there is always a box to type in.
+- Her home page has an **Assistant** card with the same button, the hands-free switch, and
+  **things to try**: example requests written about her own projects. Tapping one is a practice
+  run: it goes through the real assistant and shows the plan, but the plan can't be carried out.
+  The examples fold away after she has used the assistant a few times.
+- **Hands-free**: with "Turn on hands-free" the portal keeps listening and wakes when she says
+  **"Hey First Choice"**, followed by the request. A tone plays, the panel opens with her words,
+  and the plan appears; it still waits for her tap. It stays on until she stops it or reloads the
+  portal, only works while the portal is the tab in front, and keeps the screen awake meanwhile.
+  While it's on, the browser's speech service (Google's in Chrome, Apple's in Safari) hears
+  everything said near the microphone; only what follows the keyword is sent to the AI, and
+  nothing is kept. It works best in Chrome or Edge on a computer. Phones may refuse to keep the
+  microphone open, in which case it turns itself off and says so. The keyword is `WAKE_PHRASE` in
+  `src/app/assistant/wake.ts`.
 
 How it works, end to end:
 
@@ -276,15 +296,17 @@ To switch it on:
 2. `npx supabase secrets set OPENAI_API_KEY=...` (or `ANTHROPIC_API_KEY=...`), typed in your own
    terminal. The key lives only in Supabase's secrets; it is never in this repository or in the
    browser. If both are set, `ASSISTANT_PROVIDER=openai` or `anthropic` picks one.
-3. `npx supabase functions deploy assistant`. The Ask button appears the next time the owner opens
-   the portal. To switch it off again: `npx supabase secrets unset OPENAI_API_KEY`.
+3. `npx supabase functions deploy assistant`. The "Turn on the assistant" card appears the next
+   time the owner opens the portal. To take it away from everyone again:
+   `npx supabase secrets unset OPENAI_API_KEY`.
 
 Cost: each request sends a few thousand words of context and gets a short answer back. With the
-default OpenAI model (`gpt-6.1-terra`, $1 / $5 per million tokens in December 2026) that is a little
-under a cent a request. `ASSISTANT_MODEL` picks another: `gpt-6-luna` costs about a tenth as much
-and may well be enough; `gpt-6.3-astra` is the most capable at about eight times the price. The
-Anthropic default is `claude-opus-5-6`; `claude-haiku-5-5` is the inexpensive one. The function
-also stops at 60 requests an hour.
+default OpenAI model (`gpt-6-luna`, $0.10 / $0.50 per million tokens in December 2026) that is
+about a twentieth of a cent a request. `ASSISTANT_MODEL` picks another: `gpt-6.1-terra` costs ten
+times as much (about half a cent), `gpt-6.3-astra` eighty times. In the comparison below, run in
+December 2026, luna got 26 of 27 sample requests right and terra 27, so luna is the default; the
+live site also has `ASSISTANT_MODEL=gpt-6-luna` set. The Anthropic default is `claude-opus-5-6`;
+`claude-haiku-5-5` is the inexpensive one. The function also stops at 60 requests an hour.
 
 To choose between models on evidence, `npm run compare:assistant` sends the same 27 sample
 requests to two models (`gpt-6-luna` and `gpt-6.1-terra` unless `-- --models a,b` says otherwise),
@@ -298,9 +320,11 @@ pattern matching, so the screen can be shown and tested without a key.
 
 `npm run test:assistant` checks all of it except the AI services themselves and the screen: that
 the server's tool list and the portal's checks match, that nothing is acted on unless it matches
-real data, that a plan stops at the first failure, and that the requests to OpenAI and Anthropic
-have the right shape. The screen was tested by hand in the demo. It has **not** been run against a
-real key or a real microphone.
+real data, that a plan stops at the first failure, that the keyword is picked out of ordinary talk
+and the request after it is collected, and that the requests to OpenAI and Anthropic have the right
+shape. The screen and hands-free were tested by hand in the demo against a simulated microphone.
+The models have been run against a real key (the comparison above); the microphone and hands-free
+have **not** been tried on a real phone.
 
 ## Demo for prospective customers
 A sample copy of the website and portal with made-up projects, clients, and illustrated photos, at

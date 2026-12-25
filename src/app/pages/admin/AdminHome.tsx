@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../auth";
 import { PROJECT_STAGE_LABEL, projectStatusLabel, type CustomStatus, type Project, type ProjectStatus } from "../../../lib/types";
+import { AssistantCard } from "../../components/AssistantCard";
 import { SpaceUsed } from "../../components/SpaceUsed";
 import { Empty, Icon, LoadError, Loading, Modal, ProjectDot, StatusBadge } from "../../components/ui";
 import { handOver } from "../../quick";
@@ -57,6 +58,8 @@ export function AdminHome() {
         </button>
       </div>
       {picking && <PickProject what={picking} projects={projects.data} statuses={statuses.data} onClose={() => setPicking(null)} />}
+
+      <AssistantCard projects={projects.data} events={events.data} />
 
       <div className="stats">
         <Link to="/admin/quotes" className={`stat${newQuotes.length ? " hot" : ""}`}>

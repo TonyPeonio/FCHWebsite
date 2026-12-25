@@ -661,3 +661,28 @@ html:has(.save-bar) { scroll-padding-bottom: 130px; }
   .modal.assistant { width: 100%; max-width: none; margin: auto 0 0; border-radius: 16px 16px 0 0; max-height: calc(100dvh - 60px); }
   .modal.assistant .modal-body { padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
 }
+
+/* ---- The assistant on the owner's home page: turning it on, hands-free, and things to try ---- */
+.assistant-card.offer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; border-color: var(--slate); background: linear-gradient(0deg, #f3f6f9, #fff); }
+.assistant-card.offer > div:first-child { flex: 1 1 320px; }
+.assistant-card.offer h2 { margin-bottom: .3em; }
+.assistant-card.offer p { margin: 0; }
+.assistant-card .card-head { align-items: center; }
+.assistant-card .card-head h2 { margin: 0; }
+.assistant-card > p { margin: 6px 0 14px; }
+.assistant-handsfree { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 14px; }
+.assistant-handsfree p { flex: 1 1 280px; margin: 0; }
+.assistant-handsfree .btn.live { border-color: var(--error); color: var(--error); background: var(--error-bg); }
+.live-dot { display: inline-block; width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--error); animation: live-pulse 1.6s ease-in-out infinite; }
+@keyframes live-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
+.ask-btn.live .live-dot { background: #ff8a80; }
+.assistant-examples summary { cursor: pointer; font-weight: 700; color: var(--ink); width: fit-content; }
+.assistant-examples > p { margin: 8px 0; }
+.assistant-examples ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.assistant-examples .chip { height: auto; text-align: left; white-space: normal; line-height: 1.35; padding-block: 7px; border-radius: 14px; }
+@media (max-width: 760px) {
+  .tabbar .ask-tab.live .ask-dot { background: var(--error); animation: mic-pulse 1.8s ease-out infinite; }
+  .assistant-card.offer .btn-row { width: 100%; }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) { .tabbar .ask-tab.live .ask-dot { animation: none; } }

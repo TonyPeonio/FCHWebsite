@@ -3,7 +3,9 @@ import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../auth";
 import { useAssistantReady, useQuotes, useSelections } from "../hooks";
 import { isOver, useCurrentImport } from "../importRun";
-import { Assistant, type AssistantHandle } from "./Assistant";
+import { WAKE_PHRASE } from "../assistant/wake";
+import { assistantPanel, useAssistantSettings } from "../assistant/settings";
+import { Assistant } from "./Assistant";
 import { ConfirmProvider, Icon, ToastProvider, type IconName } from "./basics";
 
 const clientNav = [
@@ -93,12 +95,15 @@ export function Layout({ children }: { children: ReactNode }) {
   // Things waiting on pages that are only under "More".
   const waitingUnderMore = nav.reduce((sum, n) => sum + (inTabs(n.to) ? 0 : counts[n.to] ?? 0), 0);
   const moreButton = useRef<HTMLButtonElement>(null);
-  // The voice assistant is offered to the owner once it has been given a key (see the README).
-  const assistant = useRef<AssistantHandle>(null);
-  const canAsk = useAssistantReady(isOwner).data === true && isOwner;
+  // The voice assistant: there once it has been given a key (see the README) and the owner has
+  // turned it on for this device, which she does from her home page.
+  const assistantSettings = useAssistantSettings();
+  const canAsk = useAssistantReady(isOwner).data === true && isOwner && assistantSettings.on;
+  const live = assistantSettings.handsFree;
+  const askTitle = live ? `Listening for “${WAKE_PHRASE}”. Or tap to ask now.` : "Say or type what you need done";
   const ask = () => {
     setOpen(false);
-    assistant.current?.open();
+    assistantPanel.open();
   };
 
   // Esc closes the phone menu and hands focus back to its button.
@@ -140,7 +145,8 @@ export function Layout({ children }: { children: ReactNode }) {
             <img src={`${import.meta.env.BASE_URL}images/logo-clear.png`} width={410} height={156} alt="First Choice Homes: back to the website" />
           </a>
           {canAsk && (
-            <button type="button" className="ask-btn" onClick={ask} title="Say or type what you need done">
+            <button type="button" className={`ask-btn${live ? " live" : ""}`} onClick={ask} title={askTitle}>
+              {live && <span className="live-dot" aria-hidden="true" />}
               <Icon name="mic" size={18} />
               <span>Ask</span>
             </button>
@@ -208,7 +214,7 @@ export function Layout({ children }: { children: ReactNode }) {
             ))}
             {/* In the middle of the bar, under the thumb. */}
             {canAsk && (
-              <button type="button" className="ask-tab" style={{ order: 1 }} onClick={ask}>
+              <button type="button" className={`ask-tab${live ? " live" : ""}`} style={{ order: 1 }} onClick={ask} title={askTitle}>
                 <span className="ask-dot">
                   <Icon name="mic" size={22} />
                 </span>
@@ -231,7 +237,7 @@ export function Layout({ children }: { children: ReactNode }) {
             )}
           </nav>
         )}
-        {canAsk && <Assistant ref={assistant} />}
+        {canAsk && <Assistant />}
       </div>
       </ConfirmProvider>
     </ToastProvider>

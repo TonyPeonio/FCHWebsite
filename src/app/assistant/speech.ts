@@ -12,7 +12,7 @@ interface Recognizer {
   continuous: boolean;
   interimResults: boolean;
   maxAlternatives: number;
-  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
+  onresult: ((event: { resultIndex?: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
   onerror: ((event: { error: string }) => void) | null;
   onend: (() => void) | null;
   start(): void;
@@ -97,4 +97,113 @@ export function listen(opts: { onHeard?: (soFar: string) => void; lang?: string 
       rec.abort();
     },
   };
+}
+
+// ---------------------------------------------------------------- hands-free
+export interface Standby {
+  stop(): void;
+}
+
+// The faults that mean hands-free can't work here at all. Anything else (a pause with no speech,
+// a dropped connection) just starts the microphone again.
+const CANT_STAND_BY: Record<string, string> = {
+  "not-allowed": "This browser won't keep the microphone on, so hands-free listening is off. The Ask button still works.",
+  "service-not-allowed": "This browser won't keep the microphone on, so hands-free listening is off. The Ask button still works.",
+  "audio-capture": "No microphone was found, so hands-free listening is off.",
+  "language-not-supported": "This browser can't listen in English, so hands-free listening is off.",
+};
+
+/**
+ * Keeps the microphone open and reports every phrase heard, until stopped: wake.ts looks through
+ * them for the keyword. Browsers end a listening session after a while or after a silence, so it
+ * is started again each time it ends. If it can't stay on (some phones won't allow it), it gives
+ * up and says so through `onProblem` rather than starting over and over. Start it from a tap.
+ */
+export function standBy(opts: { onWords(text: string, final: boolean): void; onProblem(message: string): void; lang?: string }): Standby {
+  const Recognition = recognizerClass();
+  let stopped = false;
+  let rec: Recognizer | null = null;
+  let again: ReturnType<typeof setTimeout> | undefined;
+  let starts: number[] = [];
+  const giveUp = (message: string) => {
+    if (stopped) return;
+    stopped = true;
+    opts.onProblem(message);
+  };
+  const begin = () => {
+    if (stopped || !Recognition) return;
+    const now = Date.now();
+    starts = [...starts.filter((t) => now - t < 10_000), now];
+    if (starts.length > 6) return giveUp("Hands-free listening keeps stopping in this browser, so it's been turned off. The Ask button still works.");
+    const mine = new Recognition();
+    rec = mine;
+    mine.lang = opts.lang ?? "en-US";
+    mine.continuous = true;
+    mine.interimResults = true;
+    mine.maxAlternatives = 1;
+    let fault = "";
+    mine.onresult = (event) => {
+      if (stopped) return;
+      for (let i = event.resultIndex ?? 0; i < event.results.length; i++) {
+        const result = event.results[i];
+        const text = result[0]?.transcript ?? "";
+        if (text.trim()) opts.onWords(text, result.isFinal);
+      }
+    };
+    mine.onerror = (event) => {
+      if (event.error in CANT_STAND_BY) fault = CANT_STAND_BY[event.error];
+    };
+    mine.onend = () => {
+      if (stopped) return;
+      if (fault) giveUp(fault);
+      else again = setTimeout(begin, 300);
+    };
+    try {
+      mine.start();
+    } catch {
+      giveUp("The microphone couldn't start, so hands-free listening is off.");
+    }
+  };
+  if (Recognition) begin();
+  else setTimeout(() => giveUp("This browser can't listen, so hands-free isn't available here."));
+  return {
+    stop() {
+      stopped = true;
+      clearTimeout(again);
+      try {
+        rec?.abort();
+      } catch {
+        // already stopped
+      }
+    },
+  };
+}
+
+// A short tone when the keyword is heard, so she knows it's listening without looking.
+let audio: AudioContext | null = null;
+/** Browsers only let a page make sound after a tap: call this from the tap that turns hands-free on. */
+export function primeChime() {
+  try {
+    audio ??= new AudioContext();
+    void audio.resume();
+  } catch {
+    // no sound; the screen still shows it
+  }
+}
+export function chime() {
+  try {
+    if (!audio) return;
+    const t = audio.currentTime;
+    const tone = audio.createOscillator();
+    const volume = audio.createGain();
+    tone.frequency.value = 880;
+    volume.gain.setValueAtTime(0.0001, t);
+    volume.gain.exponentialRampToValueAtTime(0.15, t + 0.02);
+    volume.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+    tone.connect(volume).connect(audio.destination);
+    tone.start(t);
+    tone.stop(t + 0.26);
+  } catch {
+    // no sound; the screen still shows it
+  }
 }

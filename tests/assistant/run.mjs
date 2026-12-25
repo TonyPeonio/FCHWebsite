@@ -306,6 +306,83 @@ section("Anthropic");
   check("no connection becomes a plain message", down instanceof ProviderError && !/fetch/.test(down.message), down?.message);
 }
 
+// ---------------------------------------------------------------- hands-free: the keyword
+section("Hands-free: the keyword");
+{
+  const { afterWakeWord, wakeListener } = await import("../../src/app/assistant/wake.ts");
+  check("the keyword is found, with what follows", afterWakeWord("Hey First Choice, move the pour to Monday") === "move the pour to Monday");
+  check("as dictation writes it", afterWakeWord("hey 1st choice homes put a meeting on friday") === "put a meeting on friday" && afterWakeWord("Hay first choice.") === "");
+  check("only what follows the last time it's said", afterWakeWord("hey first choice never mind hey first choice show me the photos") === "show me the photos");
+  check("ordinary talk isn't the keyword", [
+    "First Choice Homes, this is Pat",
+    "they first choice was the oak",
+    "our first choice is the gray tile",
+    "hey, is the first one your choice?",
+  ].every((talk) => afterWakeWord(talk) === null));
+
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const hearing = () => {
+    const log = [];
+    const listener = wakeListener(
+      { onAwake: () => log.push("awake"), onHeard: (t) => log.push(`heard:${t}`), onRequest: (t) => log.push(`request:${t}`), onNothing: () => log.push("nothing") },
+      { quietMs: 30, giveUpMs: 90 },
+    );
+    return { log, listener };
+  };
+  {
+    const { log, listener } = hearing();
+    listener.words("so the Hartleys want the oak cabinets", true);
+    listener.words("and I told them hey", false);
+    await wait(50);
+    check("talk without the keyword is ignored", log.length === 0, log);
+    // One breath: the recognizer reports the phrase again and again as it grows.
+    listener.words("hey first choice", false);
+    listener.words("hey first choice move the", false);
+    listener.words("Hey First Choice, move the pour to Monday", true);
+    check("it wakes once, and shows her words as she speaks", log[0] === "awake" && log.filter((l) => l === "awake").length === 1 && log.includes("heard:move the"), log);
+    check("nothing is sent while she's still talking", !log.some((l) => l.startsWith("request")));
+    await wait(50);
+    check("after a pause, the request is what followed the keyword", log.at(-1) === "request:move the pour to Monday", log);
+    listener.words("thanks, see you tomorrow", true);
+    await wait(50);
+    check("then it goes back to ignoring talk", log.at(-1) === "request:move the pour to Monday", log);
+  }
+  {
+    const { log, listener } = hearing();
+    listener.words("hey first choice", true);
+    await wait(45);
+    check("the keyword alone waits for her", log.join() === "awake,heard:", log);
+    listener.words("show me the", false);
+    listener.words("show me the Hartley photos", true);
+    listener.words("and the Nguyen ones", true);
+    await wait(50);
+    check("a request said after a pause, in two phrases, is put together", log.at(-1) === "request:show me the Hartley photos and the Nguyen ones", log);
+  }
+  {
+    const { log, listener } = hearing();
+    listener.words("hey first choice", true);
+    await wait(120);
+    check("the keyword with nothing after it gives up quietly", log.at(-1) === "nothing" && !log.some((l) => l.startsWith("request")), log);
+    listener.words("hey first choice what's waiting on me", true);
+    listener.cancel();
+    await wait(50);
+    check("cancelling drops what was being collected", !log.some((l) => l.startsWith("request")), log);
+  }
+}
+
+section("Examples to try");
+{
+  const { examplePrompts } = await import("../../src/app/assistant/examples.ts");
+  const now = new Date("2027-01-06T18:00:00Z");
+  const mine = examplePrompts(
+    [{ name: "Wells Bath", status: "complete" }, { name: "Hartley Residence", status: "active" }],
+    [{ title: "Old meeting", starts_at: "2027-01-02T17:00:00Z" }, { title: "Window delivery", starts_at: "2027-01-07T16:00:00Z" }, { title: "Later", starts_at: "2027-02-01T16:00:00Z" }],
+    now,
+  );
+  check("they're about a project that's under way and the next thing on the calendar", mine.some((e) => /Hartley Residence/.test(e)) && mine.includes("Move the window delivery to Monday") && !mine.some((e) => /Wells|Old meeting/.test(e)), mine);
+  check("with an empty portal there are still some", examplePrompts().length >= 2 && examplePrompts(undefined, undefined, now).every((e) => !/undefined/.test(e)), examplePrompts());
+}
+
 // ---------------------------------------------------------------- the model comparison's sample requests
 section("The model comparison's sample requests (npm run compare:assistant)");
 {

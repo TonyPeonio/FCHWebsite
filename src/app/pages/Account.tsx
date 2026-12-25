@@ -1,3 +1,4 @@
+import { AssistantSwitch } from "../components/AssistantCard";
 import { useEffect, useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import * as api from "../../lib/api";
@@ -156,6 +157,8 @@ export function Account() {
       </form>
 
       <CalendarFeed />
+
+      <AssistantSwitch />
 
       <p className="page-end">
         <button type="button" className="btn" onClick={signOut}>

@@ -713,8 +713,10 @@ export async function askAssistant(text: string, _history: AssistantTurn[] = [])
   const say = (reply: string): AssistantAnswer => ({ reply, actions: [] });
   // "hartley" finds Hartley Residence; so does "the hartleys".
   const project = db.projects.find((p) => said.includes(p.name.split(" ")[0].toLowerCase()));
-  const titled = <T extends { title: string }>(rows: T[]) =>
-    rows.find((r) => r.title.toLowerCase().split(/\W+/).filter((w) => w.length > 3).some((w) => said.includes(w)));
+  const titled = <T extends { title: string }>(rows: T[]) => {
+    const shared = (r: T) => r.title.toLowerCase().split(/\W+/).filter((w) => w.length > 3 && said.includes(w)).length;
+    return rows.reduce<T | undefined>((best, r) => (shared(r) > (best ? shared(best) : 0) ? r : best), undefined);
+  };
   const day = (() => {
     const today = new Date();
     const on = (d: Date) => d.toLocaleDateString("en-CA");

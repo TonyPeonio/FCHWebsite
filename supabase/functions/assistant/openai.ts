@@ -6,12 +6,12 @@
 import { type Answer, type Ask, failure, ProviderError, TIMEOUT_MS } from "./provider.ts";
 
 /**
- * OpenAI's mid-sized model: a little under a cent per request at its December 2026 price ($1 per
- * million tokens in, $5 per million out). Set ASSISTANT_MODEL to use another: "gpt-6-luna" is
- * about a tenth of the cost and may well be enough; "gpt-6.3-astra" is their most capable and
- * costs about eight times as much. To see how they compare on this job: npm run compare:assistant.
+ * OpenAI's smallest model: about a twentieth of a cent per request at its December 2026 price
+ * ($0.10 per million tokens in, $0.50 per million out). On this job it got 26 of the 27 sample
+ * requests right, against 27 for "gpt-6.1-terra" at ten times the price (npm run
+ * compare:assistant, December 2026). Set ASSISTANT_MODEL to use another model.
  */
-export const OPENAI_MODEL = "gpt-6.1-terra";
+export const OPENAI_MODEL = "gpt-6-luna";
 
 interface OutputItem {
   type?: string;

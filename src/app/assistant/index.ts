@@ -14,7 +14,9 @@
 import * as api from "../../lib/api";
 import { checkPlan, runPlan, type Outcome, type PortalData, type Step } from "./actions";
 
-export { canListen, listen, ListenError, type Listening } from "./speech";
+export { canListen, chime, listen, ListenError, primeChime, standBy, type Listening, type Standby } from "./speech";
+export { afterWakeWord, wakeListener, WAKE_PHRASE } from "./wake";
+export { examplePrompts } from "./examples";
 export { planIsReady, whereTo, type BlockedStep, type Outcome, type ReadyStep, type Step } from "./actions";
 export type { AssistantTurn } from "../../lib/api";
 
