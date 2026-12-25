@@ -280,11 +280,18 @@ To switch it on:
    the portal. To switch it off again: `npx supabase secrets unset OPENAI_API_KEY`.
 
 Cost: each request sends a few thousand words of context and gets a short answer back. With the
-default OpenAI model (`gpt-6.1-terra`, $1 / $5 per million tokens in December 2026) that is around
-half a cent a request. `ASSISTANT_MODEL` picks another: `gpt-6-luna` costs about a tenth as much
+default OpenAI model (`gpt-6.1-terra`, $1 / $5 per million tokens in December 2026) that is a little
+under a cent a request. `ASSISTANT_MODEL` picks another: `gpt-6-luna` costs about a tenth as much
 and may well be enough; `gpt-6.3-astra` is the most capable at about eight times the price. The
 Anthropic default is `claude-opus-5-6`; `claude-haiku-5-5` is the inexpensive one. The function
 also stops at 60 requests an hour.
+
+To choose between models on evidence, `npm run compare:assistant` sends the same 27 sample
+requests to two models (`gpt-6-luna` and `gpt-6.1-terra` unless `-- --models a,b` says otherwise),
+exactly the way the live function does, and prints which got the right plan, how long each took
+and what each cost. It asks for the OpenAI key without showing or saving it, sends only the
+made-up portal in `tests/assistant/compare-cases.mjs`, changes nothing, and costs about 20 cents a
+run. `-- --runs 3` repeats each request to show how steady a model is.
 
 The demo has a stand-in (`askAssistant` in `src/demo/api.ts`) that recognises a few phrasings by
 pattern matching, so the screen can be shown and tested without a key.

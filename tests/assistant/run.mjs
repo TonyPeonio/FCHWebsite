@@ -306,5 +306,21 @@ section("Anthropic");
   check("no connection becomes a plain message", down instanceof ProviderError && !/fetch/.test(down.message), down?.message);
 }
 
+// ---------------------------------------------------------------- the model comparison's sample requests
+section("The model comparison's sample requests (npm run compare:assistant)");
+{
+  const compare = await import("./compare-cases.mjs");
+  const wrong = compare.cases.map((c) => [c.say, compare.judge(c.expect, compare.ideal(c.expect))]).filter(([, why]) => why);
+  check("every expected answer passes its own check and the portal's", wrong.length === 0, wrong);
+  check("there's a good spread of them", compare.cases.length >= 20 && new Set(compare.cases.flatMap((c) => c.expect.acts.map((a) => a.tool))).size === TOOLS.length);
+  const acting = compare.cases.find((c) => c.expect.acts.length === 1 && c.expect.acts[0].tool === "add_event");
+  const late = compare.ideal(acting.expect);
+  late.actions[0].args.date = "2027-02-08";
+  check("a wrong date is caught", /date was/.test(compare.judge(acting.expect, late)), compare.judge(acting.expect, late));
+  const asking = compare.cases.find((c) => !c.expect.acts.length && !c.expect.mayOpen);
+  check("going ahead when it should ask is caught", /went ahead/.test(compare.judge(asking.expect, late)));
+  check("asking when it should act is caught", /instead of acting/.test(compare.judge(acting.expect, compare.ideal(asking.expect))));
+}
+
 console.log(failures ? `\n${failures} FAILED` : "\nall passed");
 process.exit(failures ? 1 : 0);
