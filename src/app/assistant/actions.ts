@@ -41,6 +41,8 @@ export interface ReadyStep {
   tool: string;
   /** One plain sentence saying what will happen. */
   summary: string;
+  /** The same thing once it has happened, for the confirmation ("" when there's nothing to say). */
+  done: string;
   /** Who gets an email if this goes ahead, or null. Worth showing prominently. */
   emails: string | null;
   /** Something she should look at twice before confirming, or null. */
@@ -99,12 +101,12 @@ function sayWhen(ev: Pick<CalEvent, "starts_at" | "ends_at" | "all_day">): strin
   if (ev.all_day) {
     const first = ev.starts_at.slice(0, 10);
     const last = ev.ends_at ? addDays(ev.ends_at.slice(0, 10), -1) : first;
-    return last > first ? `${sayDay(first)} to ${sayDay(last)}` : `${sayDay(first)}, all day`;
+    return last > first ? `${sayDay(first)} – ${sayDay(last)}` : `${sayDay(first)}, all day`;
   }
   const start = new Date(ev.starts_at);
   if (!ev.ends_at) return sayMoment(start);
   const end = new Date(ev.ends_at);
-  return localDay(end) === localDay(start) ? `${sayMoment(start)} to ${sayTime(end)}` : `${sayMoment(start)} to ${sayMoment(end)}`;
+  return localDay(end) === localDay(start) ? `${sayDay(localDay(start))}, ${sayTime(start)} – ${sayTime(end)}` : `${sayMoment(start)} – ${sayMoment(end)}`;
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/; // the same test the server applies
@@ -147,6 +149,7 @@ const CHECKS: Record<string, Check> = {
       ok: true,
       tool,
       summary: `Add "${title}" to the calendar: ${sayWhen(event)}. ${who}`,
+      done: `Added "${title}" to the calendar.`,
       emails: null,
       caution: day < today ? "That day has already passed." : null,
       goTo: null,
@@ -188,6 +191,7 @@ const CHECKS: Record<string, Check> = {
       ok: true,
       tool,
       summary: `Move "${ev.title}" from ${sayWhen(ev)} to ${sayWhen(moved)}.`,
+      done: `Moved "${ev.title}" to ${sayWhen(moved)}.`,
       emails: null,
       caution: day < today ? "That day has already passed." : null,
       goTo: null,
@@ -216,6 +220,7 @@ const CHECKS: Record<string, Check> = {
         (due ? `, due ${sayDay(due)}` : "") +
         (options.length ? `, with these options: ${sayList(options.map((o) => o.label))}` : "") +
         ".",
+      done: `Asked the clients on ${project.name} to choose "${title}".`,
       emails: `the clients on ${project.name}`,
       caution: due && due < today ? "That due date has already passed." : null,
       goTo: null,
@@ -238,6 +243,7 @@ const CHECKS: Record<string, Check> = {
       ok: true,
       tool,
       summary: approve ? `Approve ${which}${note ? ` with the note: "${note}"` : ""}.` : `Send ${which} back for changes with the note: "${note}".`,
+      done: approve ? `Approved "${sel.title}".` : `Sent "${sel.title}" back for changes.`,
       emails: project ? `the clients on ${project}` : "the client",
       caution: null,
       goTo: null,
@@ -269,6 +275,7 @@ const CHECKS: Record<string, Check> = {
       ok: true,
       tool,
       summary: status === "complete" && project.status !== "complete" ? `Mark ${project.name} completed${custom ? ` (${label})` : ""}.` : `Change ${project.name} to "${label}".`,
+      done: `${project.name} is now "${label}".`,
       emails: null,
       caution: status === "complete" && project.status !== "complete" ? "Completed projects can be shown on the website once you choose their photos." : null,
       goTo: null,
@@ -288,6 +295,7 @@ const CHECKS: Record<string, Check> = {
       ok: true,
       tool,
       summary: `Invite ${fullName} (${email}) to the portal and add them to ${project.name}.`,
+      done: `Invited ${fullName} to ${project.name}.`,
       emails: email,
       caution: "Check the email address letter by letter. Spoken addresses are easy to mishear.",
       goTo: null,
@@ -324,7 +332,7 @@ const CHECKS: Record<string, Check> = {
       goTo = `/admin/projects/${project.id}${forProject[page][0]}`;
       what = `${forProject[page][1]}${project.name}`;
     } else return blocked(tool, "I don't know that page.");
-    return { ok: true, tool, summary: `Open ${what}.`, emails: null, caution: null, goTo, run: async () => {} };
+    return { ok: true, tool, summary: `Open ${what}.`, done: "", emails: null, caution: null, goTo, run: async () => {} };
   },
 };
 

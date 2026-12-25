@@ -1,6 +1,7 @@
 // Owner only: turns something the owner said ("put the framing inspection for Hartley on Friday
 // at 9") into a plan of portal actions, using an AI model.
 //   { text, history?: [{ from: "owner" | "assistant", text }] }  ->  { reply, actions: [{ tool, args }] }
+//   { check: true }                                              ->  { ready }   (is a key set? asks no AI)
 //
 // This function changes nothing. It can't: it only reads, and what it sends back is a proposal.
 // The portal checks the proposal against the real data, shows it to the owner in plain words, and
@@ -8,7 +9,8 @@
 // (src/app/assistant). So a misheard sentence, or a model that gets it wrong, costs a tap on
 // "Cancel" and nothing more.
 //
-// Not wired into any screen yet. To switch it on later, see "Voice assistant" in the README.
+// The portal shows its microphone button to the owner only once { check: true } says a key is set.
+// Setting one up: "Voice assistant" in the README.
 //
 // Secrets (npx supabase secrets set NAME=value):
 //   OPENAI_API_KEY or ANTHROPIC_API_KEY   one of them; a ChatGPT or Claude subscription is not a key
@@ -97,8 +99,11 @@ serve(async (req) => {
   const { client, user } = await callerClient(req);
   if (!(await callerIs(client, "is_owner"))) throw new HttpError(403, "Only the owner can use the assistant");
 
-  const turns = turnsFrom(await req.json().catch(() => ({})));
+  const body = await req.json().catch(() => ({}));
   const ai = service();
+  // The portal asks this once when the owner opens it, to decide whether to show the microphone.
+  if (body?.check === true) return json({ ready: ai !== null });
+  const turns = turnsFrom(body);
   if (!ai) throw new HttpError(503, "The assistant isn't set up yet.");
   // (The counter's name says "email"; it counts anything by kind.)
   if (!(await withinEmailLimit(adminClient(), "assistant", user.id, PER_HOUR, 60))) {

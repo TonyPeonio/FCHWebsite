@@ -61,7 +61,7 @@ supabase/migrations/       Database schema + security rules
 supabase/functions/        Edge functions (Deno / TypeScript)
 supabase/tests/            Security tests (pgTAP)
 tests/import-engine/       Tests for the photo import's sending code (npm run test:import)
-tests/assistant/           Tests for the voice assistant's groundwork (npm run test:assistant)
+tests/assistant/           Tests for the voice assistant's working parts (npm run test:assistant)
 supabase/seed.sql          Local test data
 .github/workflows/         Build + deploy to GitHub Pages
 ```
@@ -236,17 +236,21 @@ A few more habits the portal keeps, all in that same file:
 - The website's phone menu button sits before the links in `index.html` (and is drawn at the far
   right by CSS) so the Tab key moves from the button straight into the menu.
 
-## Voice assistant (groundwork only, not switched on)
+## Voice assistant ("Ask")
 
-The pieces for "say it and the portal does it" are built and tested, but **no screen uses them**:
-there is no microphone button anywhere, and nothing changes for anyone until one is added. Without
-a key the server function answers "The assistant isn't set up yet."
+The owner can say or type what she needs ("put the framing inspection for Hartley on Friday at 9")
+and the portal does it after one confirming tap. **It only appears once an AI key has been set**
+(steps below): until then there is no button anywhere and nothing changes for anyone. Clients and
+staff never see it.
+
+Where it is: an **Ask** button in the top bar on a computer, and in the middle of the bottom bar on
+a phone. It opens a panel that starts listening straight away; there is always a box to type in
+instead.
 
 How it works, end to end:
 
-1. The owner taps a microphone and speaks ("put the framing inspection for Hartley on Friday at 9").
-   The browser turns speech into words (`src/app/assistant/speech.ts`): free, built into Chrome,
-   Edge and Safari, not Firefox. The phone keyboard's own microphone works everywhere as a fallback.
+1. The browser turns speech into words (`src/app/assistant/speech.ts`): free, built into Chrome,
+   Edge and Safari, not Firefox (there she types, or uses the keyboard's own microphone).
 2. The words go to the `assistant` function (`supabase/functions/assistant`), owner only. It shows
    an AI model the names and dates it needs (projects, the next four months of the calendar, open
    selections) and gets back a list of proposed actions. **The function can't change anything**; it
@@ -255,32 +259,41 @@ How it works, end to end:
 3. The portal checks every proposed action against the real data (`src/app/assistant/actions.ts`):
    ids must exist, dates must be real, and anything that doesn't check out is shown as "can't do"
    with the reason. Each action becomes one plain sentence, with a flag when someone will be emailed.
-4. Only when she confirms does the portal carry the plan out, through the same calls the screens
-   use, so the database's own permission rules apply as always.
+4. Only when she taps **Do it** does the portal carry the plan out, through the same calls the
+   screens use, so the database's own permission rules apply as always. Opening a page is the one
+   thing that needs no confirming. The panel is `src/app/components/Assistant.tsx`.
 
 What it can do: add to the calendar, move a calendar entry, ask clients to choose something,
 approve a selection or send it back, change a project's status, invite a client, open a page, and
 answer quick questions ("what's waiting on me?"). It cannot delete anything, by design.
 
-To switch it on later:
+To switch it on:
 
 1. Get an API key. **A ChatGPT (or Claude) subscription doesn't include one**; a key comes from a
    separate developer account that bills by use: platform.openai.com for OpenAI, or
    platform.claude.com for Anthropic. Either works; the function uses whichever key it finds.
-2. `npx supabase secrets set OPENAI_API_KEY=...` (or `ANTHROPIC_API_KEY=...`). If both are set,
-   `ASSISTANT_PROVIDER=openai` or `anthropic` picks one. `ASSISTANT_MODEL` picks a model other
-   than the default (`gpt-6.3-astra`, or `claude-opus-5-6`). A smaller model, such as
-   `claude-haiku-5-5`, should be plenty for this and costs far less per request; check current
-   prices on the provider's site, and set a monthly spending limit there.
-3. `npx supabase db push` (the hourly limit uses the `sent_emails` table) and
-   `npx supabase functions deploy assistant`.
-4. Build the screen: `src/app/assistant/index.ts` has the handful of calls it needs and a sketch of
-   how they go together, and `src/demo/api.ts` already has a stand-in so the demo keeps building.
+   Set a monthly spending limit there while you're at it.
+2. `npx supabase secrets set OPENAI_API_KEY=...` (or `ANTHROPIC_API_KEY=...`), typed in your own
+   terminal. The key lives only in Supabase's secrets; it is never in this repository or in the
+   browser. If both are set, `ASSISTANT_PROVIDER=openai` or `anthropic` picks one.
+3. `npx supabase functions deploy assistant`. The Ask button appears the next time the owner opens
+   the portal. To switch it off again: `npx supabase secrets unset OPENAI_API_KEY`.
 
-`npm run test:assistant` checks all of it except the AI services themselves, which are stood in
-for: that the server's tool list and the portal's checks match, that nothing is acted on unless it
-matches real data, that a plan stops at the first failure, and that the requests to OpenAI and
-Anthropic have the right shape. It has **not** been run against a real key.
+Cost: each request sends a few thousand words of context and gets a short answer back. With the
+default OpenAI model (`gpt-6.1-terra`, $1 / $5 per million tokens in December 2026) that is around
+half a cent a request. `ASSISTANT_MODEL` picks another: `gpt-6-luna` costs about a tenth as much
+and may well be enough; `gpt-6.3-astra` is the most capable at about eight times the price. The
+Anthropic default is `claude-opus-5-6`; `claude-haiku-5-5` is the inexpensive one. The function
+also stops at 60 requests an hour.
+
+The demo has a stand-in (`askAssistant` in `src/demo/api.ts`) that recognises a few phrasings by
+pattern matching, so the screen can be shown and tested without a key.
+
+`npm run test:assistant` checks all of it except the AI services themselves and the screen: that
+the server's tool list and the portal's checks match, that nothing is acted on unless it matches
+real data, that a plan stops at the first failure, and that the requests to OpenAI and Anthropic
+have the right shape. The screen was tested by hand in the demo. It has **not** been run against a
+real key or a real microphone.
 
 ## Demo for prospective customers
 A sample copy of the website and portal with made-up projects, clients, and illustrated photos, at

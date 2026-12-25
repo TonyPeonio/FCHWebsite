@@ -1,5 +1,5 @@
-// The voice assistant, ready to be put on a screen. Nothing imports this yet, so it isn't in the
-// portal the owner sees. A screen that uses it would do this:
+// The voice assistant's working parts. Its screen is components/Assistant.tsx, which the owner
+// opens from the "Ask" button once a key has been set up. In outline the screen does this:
 //
 //   const said = await listen({ onHeard: showWords }).heard;      // or take typed text
 //   const { reply, steps } = await plan(said, earlierTurns);      // ask the AI, check its answer

@@ -12,6 +12,9 @@ export const useSelections = (projectId?: string, enabled = true) =>
 export const useDocuments = (filter: { projectId?: string; selectionId?: string } = {}) =>
   useQuery({ queryKey: ["documents", filter], queryFn: () => api.fetchDocuments(filter) });
 export const usePeople = () => useQuery({ queryKey: ["people"], queryFn: api.fetchPeople });
+/** Whether to offer the voice assistant: owner only, and only once it has been set up. Asked once. */
+export const useAssistantReady = (isOwner: boolean) =>
+  useQuery({ queryKey: ["assistant-ready"], queryFn: api.assistantReady, enabled: isOwner, staleTime: Infinity, gcTime: Infinity, retry: false });
 export const useQuotes = (enabled = true) => useQuery({ queryKey: ["quotes"], queryFn: api.fetchQuotes, enabled });
 
 /** Signed URLs for a list of storage paths, refreshed before they expire. */

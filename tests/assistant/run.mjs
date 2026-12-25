@@ -1,4 +1,4 @@
-// Checks the voice assistant's groundwork without a browser, a database, a key or the network:
+// Checks the voice assistant's working parts without a browser, a database, a key or the network:
 //  - the server's list of tools and the portal's list of checks stay the same,
 //  - a proposal from the AI is only ever turned into a step when it matches the real data,
 //  - a confirmed plan runs in order and stops at the first failure,
@@ -119,6 +119,7 @@ section("Calendar: moving");
   const call = await ran(s);
   check("a timed entry keeps its time of day and its length", call.join("|") === ["moveEvent", "e-timed", iso("2027-01-11T08:00"), iso("2027-01-11T10:00"), false].join("|"), call);
   check("the summary says from when to when", /Window delivery/.test(s.summary) && /Jan 7/.test(s.summary) && /Jan 11/.test(s.summary), s.summary);
+  check("and there are words for once it's done", /^Moved "Window delivery" to .*Jan 11/.test(s.done), s.done);
   const retimed = await ran(one("move_event", { event_id: "e-timed", date: "2027-01-07", start_time: "13:00" }));
   check("a new time on the same day keeps the length", retimed[2] === iso("2027-01-07T13:00") && retimed[3] === iso("2027-01-07T15:00"), retimed);
   const open = await ran(one("move_event", { event_id: "e-open", date: "2027-01-08" }));
@@ -169,6 +170,7 @@ section("Projects and people");
 
   const page = one("open_page", { page: "project_photos", project_id: "p-nguyen" });
   check("opening a project's photos gives its address", page.goTo === "/admin/projects/p-nguyen?tab=files" && /Nguyen Shop/.test(page.summary), page);
+  check("opening a page leaves nothing to announce afterwards", page.done === "", page.done);
   check("a project page without a project blocks it", !one("open_page", { page: "project_photos" }).ok);
 }
 

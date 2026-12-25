@@ -775,6 +775,14 @@ export function askAssistant(text: string, history: AssistantTurn[] = []): Promi
   return callFunction<AssistantAnswer>("assistant", { text, history });
 }
 
+/** Owner only: whether the assistant has been given a key, so the portal knows to offer it. */
+export function assistantReady(): Promise<boolean> {
+  return callFunction<{ ready?: boolean }>("assistant", { check: true }).then(
+    (answer) => answer?.ready === true,
+    () => false, // not deployed, or an older version of the function: don't offer it
+  );
+}
+
 export async function removeMember(projectId: string, userId: string) {
   check(await supabase.from("project_members").delete().eq("project_id", projectId).eq("user_id", userId));
 }

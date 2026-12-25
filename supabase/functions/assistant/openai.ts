@@ -5,8 +5,13 @@
 // which is billed separately by use.
 import { type Answer, type Ask, failure, ProviderError, TIMEOUT_MS } from "./provider.ts";
 
-/** The model OpenAI's own tool-calling guide uses. Set ASSISTANT_MODEL to use another. */
-export const OPENAI_MODEL = "gpt-6.3-astra";
+/**
+ * OpenAI's mid-sized model: about half a cent per request at its December 2026 price ($1 per
+ * million words-in, $5 per million words-out, roughly). Set ASSISTANT_MODEL to use another:
+ * "gpt-6-luna" is about a tenth of the cost and may well be enough; "gpt-6.3-astra" is their
+ * most capable and costs about eight times as much.
+ */
+export const OPENAI_MODEL = "gpt-6.1-terra";
 
 interface OutputItem {
   type?: string;

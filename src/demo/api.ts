@@ -696,10 +696,83 @@ export interface AssistantAnswer {
   actions: { tool: string; args: Record<string, unknown> }[];
 }
 
-/** The real assistant asks an AI service, which the demo has no key for; it says so instead. */
-export async function askAssistant(_text: string, _history: AssistantTurn[] = []): Promise<AssistantAnswer> {
+export async function assistantReady(): Promise<boolean> {
+  return isOwner();
+}
+
+/**
+ * The real assistant asks an AI service, which the demo has no key for. This stand-in recognises
+ * a handful of phrasings by simple pattern matching, enough to show how asking, the plan and the
+ * confirm step work. What it proposes goes through exactly the same checks as the real thing.
+ */
+export async function askAssistant(text: string, _history: AssistantTurn[] = []): Promise<AssistantAnswer> {
   requireOwner();
-  return { reply: "The assistant needs the real portal, so it isn't part of this demo.", actions: [] };
+  await pause(500);
+  const said = text.toLowerCase().replace(/[.?!]+$/, "");
+  const one = (tool: string, args: Record<string, unknown>): AssistantAnswer => ({ reply: "", actions: [{ tool, args }] });
+  const say = (reply: string): AssistantAnswer => ({ reply, actions: [] });
+  // "hartley" finds Hartley Residence; so does "the hartleys".
+  const project = db.projects.find((p) => said.includes(p.name.split(" ")[0].toLowerCase()));
+  const titled = <T extends { title: string }>(rows: T[]) =>
+    rows.find((r) => r.title.toLowerCase().split(/\W+/).filter((w) => w.length > 3).some((w) => said.includes(w)));
+  const day = (() => {
+    const today = new Date();
+    const on = (d: Date) => d.toLocaleDateString("en-CA");
+    if (/\btoday\b/.test(said)) return on(today);
+    if (/\btomorrow\b/.test(said)) return on(new Date(today.getTime() + 864e5));
+    const weekday = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"].findIndex((name) => said.includes(name));
+    if (weekday < 0) return "";
+    return on(new Date(today.getTime() + (((weekday - today.getDay() + 7) % 7) || 7) * 864e5));
+  })();
+  const at = (() => {
+    const m = said.match(/\b(?:at|from)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?/);
+    if (!m) return "";
+    let hour = Number(m[1]) % 12;
+    // "at 2" on a job site means the afternoon; "at 9" means the morning.
+    if (m[3] ? m[3].startsWith("p") : hour > 0 && hour < 7) hour += 12;
+    return `${String(hour).padStart(2, "0")}:${m[2] ?? "00"}`;
+  })();
+  const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+  if (/what'?s waiting|waiting on me|need(s)? my attention/.test(said)) {
+    const review = db.selections.filter((s) => s.status === "submitted").length;
+    const fresh = db.quotes.filter((q) => q.status === "new").length;
+    return say(`${review === 1 ? "One selection is" : `${review} selections are`} waiting for your review, and there ${fresh === 1 ? "is one new inquiry" : `are ${fresh} new inquiries`}.`);
+  }
+  if (/^(show|open|go to|take me)/.test(said)) {
+    if (/photo|picture|file/.test(said)) return project ? one("open_page", { page: "project_photos", project_id: project.id }) : say("Which project's photos?");
+    for (const [word, page] of [["calendar", "calendar"], ["inquir", "inquiries"], ["selection", "selections"], ["people", "people"], ["website", "website"]]) {
+      if (said.includes(word)) return one("open_page", { page });
+    }
+    return project ? one("open_page", { page: "project", project_id: project.id }) : say("Which page would you like?");
+  }
+  if (/\b(move|reschedule|push)\b/.test(said)) {
+    const event = titled(db.events);
+    if (!event) return say("I couldn't tell which calendar entry you mean.");
+    if (!day) return say(`Which day should "${event.title}" move to?`);
+    return one("move_event", { event_id: event.id, date: day, ...(at && { start_time: at }) });
+  }
+  if (/\bapprove\b/.test(said)) {
+    const selection = titled(db.selections.filter((s) => s.status === "submitted"));
+    return selection ? one("decide_selection", { selection_id: selection.id, approve: true }) : say("I couldn't find a selection waiting for your review that matches.");
+  }
+  const choose = said.match(/\b(?:choose|pick|select|decide on)\s+(?:an?\s+|the\s+|their\s+)?(.+?)(?:\s+by\s+.*)?$/);
+  if (choose) {
+    if (!project) return say("Which project is that for?");
+    return one("request_selection", { project_id: project.id, title: capital(choose[1]), ...(day && { due_date: day }) });
+  }
+  const mark = said.match(/\b(?:mark|set)\b.*\b(complete|completed|finished|done|on hold|planning)\b/);
+  if (mark) {
+    if (!project) return say("Which project?");
+    const status = mark[1] === "on hold" ? "on_hold" : mark[1] === "planning" ? "planning" : "complete";
+    return one("set_project_status", { project_id: project.id, status });
+  }
+  const add = said.match(/^(?:add|put|schedule|book)\s+(?:an?\s+|the\s+)?(.+?)(?:\s+(?:on|for|at|today|tomorrow|this|next)\b.*)?$/);
+  if (add) {
+    if (!day) return say(`Which day is "${add[1]}"?`);
+    return one("add_event", { title: capital(add[1]), date: day, ...(at && { start_time: at }), project_ids: project ? [project.id] : [] });
+  }
+  return say("This demo's assistant only knows a few phrasings (the real one understands plain speech). Try “Put a framing inspection for Hartley on Friday at 9”, “Move the window delivery to Monday”, “Show me the Nguyen photos” or “What's waiting on me?”");
 }
 
 export async function inviteUser(input: { email: string; fullName: string; role: "client" | "staff"; projectId?: string }) {

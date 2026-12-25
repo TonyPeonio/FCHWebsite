@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../auth";
-import { useQuotes, useSelections } from "../hooks";
+import { useAssistantReady, useQuotes, useSelections } from "../hooks";
 import { isOver, useCurrentImport } from "../importRun";
+import { Assistant, type AssistantHandle } from "./Assistant";
 import { ConfirmProvider, Icon, ToastProvider, type IconName } from "./basics";
 
 const clientNav = [
@@ -92,6 +93,13 @@ export function Layout({ children }: { children: ReactNode }) {
   // Things waiting on pages that are only under "More".
   const waitingUnderMore = nav.reduce((sum, n) => sum + (inTabs(n.to) ? 0 : counts[n.to] ?? 0), 0);
   const moreButton = useRef<HTMLButtonElement>(null);
+  // The voice assistant is offered to the owner once it has been given a key (see the README).
+  const assistant = useRef<AssistantHandle>(null);
+  const canAsk = useAssistantReady(isOwner).data === true && isOwner;
+  const ask = () => {
+    setOpen(false);
+    assistant.current?.open();
+  };
 
   // Esc closes the phone menu and hands focus back to its button.
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -131,6 +139,12 @@ export function Layout({ children }: { children: ReactNode }) {
           <a href={import.meta.env.BASE_URL} className="brand" title="Back to the website">
             <img src={`${import.meta.env.BASE_URL}images/logo-clear.png`} width={410} height={156} alt="First Choice Homes: back to the website" />
           </a>
+          {canAsk && (
+            <button type="button" className="ask-btn" onClick={ask} title="Say or type what you need done">
+              <Icon name="mic" size={18} />
+              <span>Ask</span>
+            </button>
+          )}
           <button className="menu-btn" ref={menuButton} aria-expanded={open} aria-controls="portal-nav" onClick={() => setOpen(!open)}>
             <Icon name={open ? "close" : "menu"} size={22} />
             <span>Menu</span>
@@ -178,8 +192,8 @@ export function Layout({ children }: { children: ReactNode }) {
         </main>
         {tabs.length > 0 && (
           <nav className="tabbar" aria-label="Main pages">
-            {tabs.map((t) => (
-              <NavLink key={t.to} to={t.to} end={t.end}>
+            {tabs.map((t, i) => (
+              <NavLink key={t.to} to={t.to} end={t.end} style={{ order: i < 2 ? 0 : 2 }}>
                 <Icon name={t.icon} size={22} />
                 <span>{t.label}</span>
                 {counts[t.to] > 0 && (
@@ -192,8 +206,17 @@ export function Layout({ children }: { children: ReactNode }) {
                 )}
               </NavLink>
             ))}
+            {/* In the middle of the bar, under the thumb. */}
+            {canAsk && (
+              <button type="button" className="ask-tab" style={{ order: 1 }} onClick={ask}>
+                <span className="ask-dot">
+                  <Icon name="mic" size={22} />
+                </span>
+                <span>Ask</span>
+              </button>
+            )}
             {isOwner && (
-              <button type="button" ref={moreButton} aria-expanded={open} aria-controls="portal-nav" onClick={() => setOpen(!open)}>
+              <button type="button" style={{ order: 3 }} ref={moreButton} aria-expanded={open} aria-controls="portal-nav" onClick={() => setOpen(!open)}>
                 <Icon name={open ? "close" : "menu"} size={22} />
                 <span>More</span>
                 {waitingUnderMore > 0 && !open && (
@@ -208,6 +231,7 @@ export function Layout({ children }: { children: ReactNode }) {
             )}
           </nav>
         )}
+        {canAsk && <Assistant ref={assistant} />}
       </div>
       </ConfirmProvider>
     </ToastProvider>

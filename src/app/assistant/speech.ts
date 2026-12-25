@@ -3,7 +3,7 @@
 // sends the audio to Google and Safari to Apple to be turned into words, the same as the
 // microphone button on the phone's keyboard.
 //
-// Not used by any screen yet: see "Voice assistant" in the README.
+// Used by the assistant's panel (components/Assistant.tsx): see "Voice assistant" in the README.
 
 // The browser's recognizer isn't in TypeScript's built-in types on every version, so the few
 // parts used here are spelled out.
