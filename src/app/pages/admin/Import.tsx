@@ -277,10 +277,10 @@ function Plan({ projects, forProject }: { projects: Project[]; forProject: Proje
       const group: Group = {
         key: `album:${found.token}`,
         name,
-        album: { token: found.token, host: found.host, link: pasted, videos: found.videos },
+        album: { kind: found.kind, token: found.token, host: found.host, link: pasted, videos: found.videos },
         photos: found.photos.map((p, i) => ({
           name: `${name} ${String(i + 1).padStart(4, "0")}`,
-          remote: { id: p.id, checksum: p.checksum, preview: p.preview },
+          remote: { id: p.id, download: p.download, preview: p.preview },
           caption: p.caption,
           sourceKey: `icloud:${p.id}`,
           takenAt: p.takenAt,
@@ -496,7 +496,7 @@ function Plan({ projects, forProject }: { projects: Project[]; forProject: Proje
         <form className="import-album" onSubmit={addAlbum}>
           <label htmlFor="album-link">Or paste the link to a shared iCloud album</label>
           <div className="import-album-row">
-            <input id="album-link" type="text" inputMode="url" autoComplete="off" spellCheck={false} placeholder="https://www.icloud.com/sharedalbum/#…" value={link} onChange={(e) => setLink(e.target.value)} disabled={busy} />
+            <input id="album-link" type="text" inputMode="url" autoComplete="off" spellCheck={false} placeholder="https://photos.icloud.com/shared/album/…" value={link} onChange={(e) => setLink(e.target.value)} disabled={busy} />
             <button className="btn" disabled={busy || !link.trim()}>
               {album.busy ? "Reading the album…" : "Get its photos"}
             </button>
@@ -533,7 +533,7 @@ function Plan({ projects, forProject }: { projects: Project[]; forProject: Proje
               <strong>From any computer:</strong> sign in at icloud.com/photos, open an album, select its photos (up to 1,000 at a time) and download them. If it asks, choose "Most Compatible".
             </li>
             <li>
-              <strong>With an album link:</strong> this works for <em>shared</em> albums that have Public Website turned on. On the iPhone, open the shared album, open its details, turn on Public Website, and copy the link shown. Shared albums made in iOS 27 or later use a different kind of link, which can't be read here; for those, use one of the ways above.
+              <strong>With an album link:</strong> paste either kind of shared album link, including a link forwarded by email. Older links start with icloud.com/sharedalbum/#… (turn on Public Website in the album's details first); newer links start with photos.icloud.com/shared/album/…. The album must be shared publicly. Videos are left out.
             </li>
           </ul>
         </details>
@@ -745,7 +745,7 @@ function Previews({ group }: { group: Group }) {
   }, [group.photos]);
   const fromAlbum = useQuery({
     queryKey: ["album-previews", group.album?.token, sample.map((p) => p.remote?.preview)],
-    queryFn: () => api.albumPhotoUrls(group.album!, sample.map((p) => ({ id: p.remote!.id, checksum: p.remote!.preview }))),
+    queryFn: () => api.albumPhotoUrls(group.album!, sample.map((p) => ({ id: p.remote!.id, ref: p.remote!.preview }))),
     enabled: !!group.album,
     staleTime: 20 * 60_000,
   });

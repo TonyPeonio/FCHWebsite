@@ -15,7 +15,7 @@ export interface PlanPhoto {
   /** Picked from this computer... */
   file?: File;
   /** ...or sitting in a shared album, to be downloaded when its turn comes. */
-  remote?: { id: string; checksum: string; preview: string };
+  remote?: { id: string; download: string; preview: string };
   caption?: string;
   /** The original's name and size (or its id in the album): the same photo picked twice has the same key. */
   sourceKey: string;
@@ -32,7 +32,7 @@ export interface PlanGroup {
   /** Loose files that weren't in any folder. */
   loose?: boolean;
   /** A shared album, read from its link. */
-  album?: { token: string; host: string; link: string; videos: number };
+  album?: { kind: "sharedstream" | "cloudkit"; token: string; host: string; link: string; videos: number };
   /** Set once a folder has been sorted by place: where this part was taken (absent = no location). */
   place?: { lat: number; lng: number } | null;
   photos: PlanPhoto[];

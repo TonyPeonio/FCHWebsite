@@ -543,21 +543,24 @@ export async function fetchSourceKeys(projectId: string): Promise<string[]> {
 }
 
 // ---------------------------------------------------------------- shared iCloud albums
-// A shared album's public link (icloud.com/sharedalbum/#...) can be imported like a folder. Apple's
-// album service can't be called from a web page, so the "icloud-album" server function asks for us.
+// A shared album's public link can be imported like a folder. Older links
+// (icloud.com/sharedalbum/#...) and newer ones (photos.icloud.com/shared/album/...) both go through
+// the "icloud-album" server function, because Apple's album services can't be called from a page.
 
 export interface AlbumPhoto {
   id: string;
-  /** Which copy to download: the largest Apple keeps (about 2048 pixels on the long side). */
-  checksum: string;
-  /** The smallest copy, for a quick look. */
+  /** An opaque reference to the copy to download (about 2048 pixels on the long side). */
+  download: string;
+  /** An opaque reference to the smallest copy, for a quick look. */
   preview: string;
   size: number;
   takenAt: string | null;
   caption: string;
 }
 export interface Album {
+  kind: "sharedstream" | "cloudkit";
   token: string;
+  /** The sharedstreams host for older albums; empty for newer CloudKit albums. */
   host: string;
   name: string;
   photos: AlbumPhoto[];
@@ -565,17 +568,25 @@ export interface Album {
   videos: number;
 }
 
-export const looksLikeAlbumLink = (text: string) => /icloud\.com\/sharedalbum\/[^#\s]*#\w{8,}/i.test(text);
+export const looksLikeAlbumLink = (text: string) => {
+  let decoded = text;
+  try {
+    decoded = decodeURIComponent(text);
+  } catch {
+    // Use the text as pasted.
+  }
+  return /icloud\.com\/(?:sharedalbum\/[^#\s]*#\w{8,}|shared\/album\/[A-Za-z0-9_-]{8,})/i.test(decoded);
+};
 
 /** What's in the album behind a link. */
 export function listAlbum(link: string): Promise<Album> {
   return callFunction<Album>("icloud-album", { action: "list", link });
 }
 
-/** Download links for up to 50 photos (or their previews), by checksum. They last about an hour. */
-export async function albumPhotoUrls(album: Pick<Album, "token" | "host">, photos: { id: string; checksum: string }[]): Promise<Record<string, string>> {
+/** Download links for up to 50 photos (or their previews), by opaque reference. They last about an hour. */
+export async function albumPhotoUrls(album: Pick<Album, "kind" | "token" | "host">, photos: { id: string; ref: string }[]): Promise<Record<string, string>> {
   if (!photos.length) return {};
-  return (await callFunction<{ urls: Record<string, string> }>("icloud-album", { action: "urls", token: album.token, host: album.host, photos })).urls;
+  return (await callFunction<{ urls: Record<string, string> }>("icloud-album", { action: "urls", kind: album.kind, token: album.token, host: album.host, photos })).urls;
 }
 
 // Whether this browser may fetch photos straight from Apple. Unknown until tried; if Apple says

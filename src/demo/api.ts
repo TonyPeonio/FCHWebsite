@@ -403,13 +403,14 @@ export async function discardImported(_slots: ImportSlot[]): Promise<void> {}
 // drawn on the spot: a sky, some ground and the outline of a house at a different stage each time.
 export interface AlbumPhoto {
   id: string;
-  checksum: string;
+  download: string;
   preview: string;
   size: number;
   takenAt: string | null;
   caption: string;
 }
 export interface Album {
+  kind: "sharedstream" | "cloudkit";
   token: string;
   host: string;
   name: string;
@@ -417,7 +418,15 @@ export interface Album {
   videos: number;
 }
 
-export const looksLikeAlbumLink = (text: string) => /icloud\.com\/sharedalbum\/[^#\s]*#\w{8,}/i.test(text);
+export const looksLikeAlbumLink = (text: string) => {
+  let decoded = text;
+  try {
+    decoded = decodeURIComponent(text);
+  } catch {
+    // Use the text as pasted.
+  }
+  return /icloud\.com\/(?:sharedalbum\/[^#\s]*#\w{8,}|shared\/album\/[A-Za-z0-9_-]{8,})/i.test(decoded);
+};
 
 const ALBUM_STAGES = ["Lot cleared", "Footings poured", "Foundation walls", "Floor framing", "First-floor walls", "Roof trusses", "Roof sheathing", "Windows in", "Siding started", "Siding done", "Drywall hung", "Cabinets set", "Front porch", "Final walkthrough"];
 
@@ -425,17 +434,18 @@ export async function listAlbum(link: string): Promise<Album> {
   requireOwner();
   await pause(500);
   if (!looksLikeAlbumLink(link)) {
-    throw new Error("This isn't a shared album's public link. A link that works starts with icloud.com/sharedalbum. To get one, open the shared album on the iPhone, turn on Public Website in its details, and copy the link shown there. (Albums shared from iOS 27 or later give a different kind of link, which can't be read here yet.)");
+    throw new Error("This isn't a shared album's public link. A working link starts with icloud.com/sharedalbum/#… or photos.icloud.com/shared/album/…. Open the shared album on the iPhone and copy its public link.");
   }
   const start = new Date(2025, 2, 3, 9, 30).getTime();
   return {
+    kind: "sharedstream",
     token: "SampleAlbum",
     host: "sample",
     name: "Sample job album",
     videos: 1,
     photos: ALBUM_STAGES.map((caption, i) => ({
       id: `sample-photo-${i + 1}`,
-      checksum: `samplefull${String(i).padStart(8, "0")}`,
+      download: `samplefull${String(i).padStart(8, "0")}`,
       preview: `samplesmall${String(i).padStart(8, "0")}`,
       size: 600_000,
       takenAt: new Date(start + i * 11 * 864e5 + i * 47 * 6e4).toISOString(),
@@ -444,10 +454,10 @@ export async function listAlbum(link: string): Promise<Album> {
   };
 }
 
-export async function albumPhotoUrls(_album: Pick<Album, "token" | "host">, photos: { id: string; checksum: string }[]): Promise<Record<string, string>> {
+export async function albumPhotoUrls(_album: Pick<Album, "kind" | "token" | "host">, photos: { id: string; ref: string }[]): Promise<Record<string, string>> {
   requireOwner();
   await pause(150);
-  return Object.fromEntries(photos.map((p) => [p.checksum, drawAlbumPhoto(Number(p.checksum.slice(-8)), p.checksum.startsWith("samplesmall") ? 240 : 1600)]));
+  return Object.fromEntries(photos.map((p) => [p.ref, drawAlbumPhoto(Number(p.ref.slice(-8)), p.ref.startsWith("samplesmall") ? 240 : 1600)]));
 }
 
 export async function fetchAlbumPhoto(url: string, name: string): Promise<File> {

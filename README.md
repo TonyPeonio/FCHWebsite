@@ -173,12 +173,13 @@ owner uses *Projects → Import photos*, or *Add a whole folder or iCloud album*
 - **Needs:** the `20261223000000_photo_import.sql` migration (`npx supabase db push`). Until it's
   applied the page says the database needs its update; everything else keeps working without it.
 - **Album links** go through the `icloud-album` function (`npx supabase functions deploy
-  icloud-album`), because Apple's album service can't be called from a web page. It reads the
-  service behind `icloud.com/sharedalbum/#…` pages, which Apple doesn't document and could change.
-  That covers *shared* albums with *Public Website* turned on, which is how albums made before
-  iOS 27 are shared (up to 5,000 items each, photos stored by Apple at up to 2048 px). Albums shared
-  from iOS 27 or later use a different kind of link that it can't read; ordinary (unshared) albums
-  have no link at all. For those, export the photos to a folder instead. Videos are left out.
+  icloud-album`), because Apple's album services can't be called from a web page. It reads both
+  kinds of public link: older `icloud.com/sharedalbum/#…` albums with *Public Website* turned on
+  (via Apple's sharedstreams service) and newer `photos.icloud.com/shared/album/…` links (via
+  CloudKit shared collections). Links wrapped by Outlook SafeLinks are unwrapped without following
+  a redirect. Neither Apple service is documented, so either could change; everything returned is
+  checked before use. Ordinary (unshared) albums have no link at all, so export those to a folder
+  instead. Videos are left out.
 
 **Moving files from Supabase Storage (one time):** the `copy-files-to-r2` function copies every
 stored file into R2 under the same paths, using the R2 secrets already in Supabase; the comment at
